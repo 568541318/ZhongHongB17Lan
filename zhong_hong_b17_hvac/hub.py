@@ -43,25 +43,28 @@ class ZhongHongGateway:
             s.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 3)
             s.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 5)
         
-        # 修改处：为连接设置超时，防止无限等待
         s.settimeout(10.0)
         s.connect((self.ip_addr, self.port))
-        # 连接成功后恢复为阻塞模式（或根据需要设置）
         s.settimeout(None)
         return s
 
     def open_socket(self):
         if self.sock:
             try:
+                # 修改处：确保彻底关闭旧连接并释放资源
+                self.sock.shutdown(socket.SHUT_RDWR)
                 self.sock.close()
             except Exception:
                 pass
             self.sock = None
             time.sleep(1)
 
-        # 修改处：捕获连接过程中的所有异常，防止监听线程崩溃
         try:
             self.sock = self.__get_socket()
+            # 修改处：重连成功后，主动查询一次所有设备状态，确保数据同步
+            if self.sock and self._listening:
+                logger.info("Socket reconnected, querying all status...")
+                self.query_all_status()
             return self.sock
         except (socket.timeout, OSError) as e:
             logger.error("Failed to open socket to %s:%s: %s", self.ip_addr, self.port, e)
@@ -97,20 +100,18 @@ class ZhongHongGateway:
                     return
 
             try:
-                self.sock.settimeout(10.0)
+                self.sock.settimeout(5.0)
                 logger.debug("send >> %s", ac_data.hex())
                 self.sock.send(ac_data.encode())
                 self.sock.settimeout(None)
 
-            except socket.timeout:
-                logger.error("Send timeout to gateway %s:%s", self.ip_addr, self.port)
-                return
-
-            except OSError as e:
-                if e.errno == 32:  # Broken pipe
-                    logger.error("OSError 32 raise, Broken pipe", exc_info=e)
+            except (socket.timeout, BrokenPipeError, ConnectionResetError, OSError) as e:
+                # 修改处：捕获更多发送异常，强制触发重连
+                logger.error("Send error to gateway %s:%s: %s", self.ip_addr, self.port, e)
                 if retry_count < self.max_retry:
                     retry_count += 1
+                    # 修改处：先置空 sock 确保 open_socket 重新建立连接
+                    self.sock = None 
                     if self.open_socket():
                         _send(retry_count)
 
@@ -125,37 +126,46 @@ class ZhongHongGateway:
 
     def _get_data(self):
         if self.sock is None:
-            # 修改处：如果连接失败，等待一段时间再试，避免死循环消耗 CPU
             if not self.open_socket():
                 time.sleep(5)
                 return None
 
         try:
-            # 修改处：为接收数据设置超时，配合循环检查 _listening 状态
             self.sock.settimeout(5.0)
             data = self.sock.recv(SOCKET_BUFSIZE)
             self.sock.settimeout(None)
+            
+            # 修改处：TCP 收到空数据表示连接已断开
+            if data == b"":
+                logger.warning("Received empty data, connection might be closed by peer.")
+                self.sock = None
+                self.open_socket()
+                return None
+                
             return data
 
         except socket.timeout:
-            # 正常超时，返回 None 让外层循环继续
             return None
 
-        except ConnectionResetError:
-            logger.debug("Connection reset by peer")
+        except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
+            # 修改处：捕获更多连接断开异常
+            logger.debug("Connection lost during recv")
+            self.sock = None
             self.open_socket()
 
         except OSError as e:
-            if e.errno == 9:  # when socket close, errorno 9 will raise
+            if e.errno == 9:
                 logger.debug("OSError 9 raise, socket is closed")
-            elif e.errno == 110: # TimeoutError [Errno 110]
+            elif e.errno == 110:
                 logger.error("Socket operation timed out (Errno 110)")
             else:
                 logger.error("unknown error when recv", exc_info=e)
+            self.sock = None
             self.open_socket()
 
         except Exception as e:
             logger.error("unknown error when recv", exc_info=e)
+            self.sock = None
             self.open_socket()
 
         return None
@@ -168,7 +178,6 @@ class ZhongHongGateway:
                     continue
                 self._listen_to_msg(data)
             except Exception as e:
-                # 修改处：增加顶层异常捕获，确保监听线程永不退出
                 logger.error("Unexpected error in thread_main: %s", e, exc_info=True)
                 time.sleep(5)
 
@@ -222,14 +231,11 @@ class ZhongHongGateway:
         if self.sock:
             logger.info("Closing socket.")
             try:
+                self.sock.shutdown(socket.SHUT_RDWR)
                 self.sock.close()
             except Exception:
                 pass
             self.sock = None
-
-        # 不需要 join，因为线程是 daemon 的，且我们希望尽快停止
-        # for thread in self._threads:
-        #     thread.join()
 
     def discovery_ac(self):
         assert not self._listening
