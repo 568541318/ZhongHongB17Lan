@@ -99,21 +99,46 @@ class ZhonghongVrfPanel extends HTMLElement {
     this._hexOpen = false;
     this._catalogScrollTop = 0;
     this._scrollCatalogOnNextRender = false;
+    this._disconnected = false;
+    this._subscribing = false;
+    this._skipSearchCapture = false;
   }
 
   set hass(hass) {
-    const first = !this._hass;
     this._hass = hass;
-    if (first) {
-      this._subscribe();
-      this._refresh();
-      this._timer = window.setInterval(() => this._refresh(true), 5000);
+    if (this.isConnected) {
+      this._startLiveUpdates();
     }
   }
 
   set panel(_panel) {}
 
+  connectedCallback() {
+    this._disconnected = false;
+    if (this._hass) {
+      this._startLiveUpdates();
+    }
+  }
+
   disconnectedCallback() {
+    this._disconnected = true;
+    this._stopLiveUpdates();
+  }
+
+  _startLiveUpdates() {
+    if (!this._hass || this._disconnected || !this.isConnected) {
+      return;
+    }
+    if (!this._unsub && !this._subscribing) {
+      this._subscribe();
+    }
+    if (!this._timer) {
+      this._refresh();
+      this._timer = window.setInterval(() => this._refresh(true), 5000);
+    }
+  }
+
+  _stopLiveUpdates() {
     if (this._timer) {
       window.clearInterval(this._timer);
       this._timer = null;
@@ -132,23 +157,37 @@ class ZhonghongVrfPanel extends HTMLElement {
   }
 
   async _subscribe() {
-    if (!this._hass?.connection?.subscribeMessage) {
+    if (!this._hass?.connection?.subscribeMessage || this._unsub || this._subscribing) {
       return;
     }
+    this._subscribing = true;
     try {
-      this._unsub = await this._hass.connection.subscribeMessage(
+      const unsub = await this._hass.connection.subscribeMessage(
         (snapshot) => {
+          if (this._disconnected || !this.isConnected) {
+            return;
+          }
           this._applySnapshot(snapshot);
           this._render();
         },
         { type: "zhonghong_b17_lan/subscribe" }
       );
+      if (this._disconnected || !this.isConnected) {
+        unsub?.();
+        return;
+      }
+      this._unsub = unsub;
     } catch (_err) {
       this._unsub = null;
+    } finally {
+      this._subscribing = false;
     }
   }
 
   _applySnapshot(snapshot) {
+    if (!snapshot || typeof snapshot !== "object") {
+      return;
+    }
     this._snapshot = snapshot;
     if (!this._mappingDraftDirty) {
       this._mappingDraft = this._mappingText(snapshot.fault_mapping || {});
@@ -191,6 +230,9 @@ class ZhonghongVrfPanel extends HTMLElement {
   }
 
   async _run(action) {
+    if (this._busy) {
+      return;
+    }
     this._busy = true;
     this._render();
     try {
@@ -219,8 +261,9 @@ class ZhonghongVrfPanel extends HTMLElement {
 
   _toggleAll(checked) {
     this._selected.clear();
-    if (checked && this._snapshot) {
-      for (const unit of this._snapshot.units) {
+    const units = Array.isArray(this._snapshot?.units) ? this._snapshot.units : [];
+    if (checked) {
+      for (const unit of units) {
         this._selected.add(`${unit.addr_out}-${unit.addr_in}`);
       }
     }
@@ -370,6 +413,41 @@ class ZhonghongVrfPanel extends HTMLElement {
     }
   }
 
+  _faultHighlightKey(family, code) {
+    const normalized = String(code || "").toUpperCase();
+    if (!normalized) {
+      return "";
+    }
+    return family ? `${family}:${normalized}` : normalized;
+  }
+
+  _isHighlightMatch(item) {
+    const highlight = String(this._highlightFault || "");
+    if (!highlight) {
+      return false;
+    }
+    if (highlight.includes(":")) {
+      return `${item.family}:${item.code}`.toUpperCase() === highlight.toUpperCase();
+    }
+    return item.code.toUpperCase() === highlight.toUpperCase();
+  }
+
+  _prepareProgrammaticFaultSearch() {
+    this._skipSearchCapture = true;
+    this.shadowRoot?.getElementById("fault-search")?.blur();
+  }
+
+  _syncSelectAllState() {
+    const units = Array.isArray(this._snapshot?.units) ? this._snapshot.units : [];
+    const selectedCount = this._selected.size;
+    const totalCount = units.length;
+    const indeterminate = selectedCount > 0 && selectedCount < totalCount;
+    this.shadowRoot?.querySelectorAll('input[data-act="select_all"]').forEach((el) => {
+      el.indeterminate = indeterminate;
+      el.checked = totalCount > 0 && selectedCount === totalCount;
+    });
+  }
+
   _kpi(units) {
     const running = units.filter((unit) => unit.is_on).length;
     const faults = units.filter(
@@ -433,9 +511,10 @@ class ZhonghongVrfPanel extends HTMLElement {
     const conn = root.getElementById("conn-details");
     const hex = root.getElementById("hex-details");
     const catalog = root.querySelector(".catalog");
-    if (search && root.activeElement === search) {
+    if (search && root.activeElement === search && !this._skipSearchCapture) {
       this._faultQuery = search.value;
     }
+    this._skipSearchCapture = false;
     if (mapCode) {
       this._mapCodeDraft = mapCode.value;
     }
@@ -989,9 +1068,7 @@ class ZhonghongVrfPanel extends HTMLElement {
                     .map((item) => {
                       const key = `${item.family}:${item.code}`;
                       const expanded = this._expandedFault === key;
-                      const highlight =
-                        this._highlightFault &&
-                        item.code.toUpperCase() === this._highlightFault.toUpperCase();
+                      const highlight = this._isHighlightMatch(item);
                       return `
                         <div class="catalog-item ${highlight ? "highlight" : ""}" data-fault-key="${escapeHtml(key)}">
                           <button data-act="pick_fault" data-code="${escapeHtml(item.code)}" data-family="${escapeHtml(item.family)}">
@@ -1043,7 +1120,7 @@ class ZhonghongVrfPanel extends HTMLElement {
                   <input type="text" id="map-code" placeholder="0x1A" value="${escapeHtml(this._mapCodeDraft)}">
                   <span>→</span>
                   <input type="text" id="map-label" placeholder="东芝实机故障说明" value="${escapeHtml(this._mapLabelDraft)}">
-                  <button data-act="add_map">保存</button>
+                  <button data-act="add_map" ${this._busy ? "disabled" : ""}>保存</button>
                 </div>
                 <textarea id="map-all" placeholder="0x1A=排水泵异常">${escapeHtml(this._mappingDraft)}</textarea>
                 <div class="hint">说明：Byte.11 为故障码字段，高亮显示当前故障码。请以东芝室内机/室外机显示为准后写入映射。映射说明中若含 A01 这类字母码，会自动补全知识库。</div>
@@ -1109,6 +1186,7 @@ class ZhonghongVrfPanel extends HTMLElement {
       });
     }
     this._restoreUiState(uiState);
+    this._syncSelectAllState();
     const catalogEl = this.shadowRoot.querySelector(".catalog");
     if (this._scrollCatalogOnNextRender) {
       this._scrollHighlightIntoView();
@@ -1151,7 +1229,7 @@ class ZhonghongVrfPanel extends HTMLElement {
           <div class="ops-row">
             ${
               this._typeConfigMode
-                ? `<select class="type-select unit-type" data-out="${escapeHtml(unit.addr_out)}" data-in="${escapeHtml(unit.addr_in)}">
+                ? `<select class="type-select unit-type" data-out="${escapeHtml(unit.addr_out)}" data-in="${escapeHtml(unit.addr_in)}" ${this._busy ? "disabled" : ""}>
                     ${["auto", "indoor", "hydro"]
                       .map(
                         (value) =>
@@ -1161,7 +1239,7 @@ class ZhonghongVrfPanel extends HTMLElement {
                   </select>`
                 : ""
             }
-            <button class="power-btn ${unit.is_on ? "on" : "off"}" data-act="toggle" data-out="${escapeHtml(unit.addr_out)}" data-in="${escapeHtml(unit.addr_in)}" data-on="${unit.is_on ? "1" : "0"}">${unit.is_on ? "关闭" : "开启"}</button>
+            <button class="power-btn ${unit.is_on ? "on" : "off"}" data-act="toggle" data-out="${escapeHtml(unit.addr_out)}" data-in="${escapeHtml(unit.addr_in)}" data-on="${unit.is_on ? "1" : "0"}" ${this._busy ? "disabled" : ""}>${unit.is_on ? "关闭" : "开启"}</button>
           </div>
         </td>
       </tr>
@@ -1217,6 +1295,7 @@ class ZhonghongVrfPanel extends HTMLElement {
       this._faultQuery = "";
       this._highlightFault = "";
       this._expandedFault = "";
+      this._prepareProgrammaticFaultSearch();
       this._render();
       return;
     }
@@ -1326,11 +1405,12 @@ class ZhonghongVrfPanel extends HTMLElement {
       if (code) {
         this._faultFamily = "all";
         this._faultQuery = code;
-        this._highlightFault = code;
         const family = unit?.fault_family || (unit?.is_hydro ? "hydro" : "vrf");
+        this._highlightFault = this._faultHighlightKey(family, code);
         this._expandedFault = `${family}:${code}`;
         this._scrollCatalogOnNextRender = true;
       }
+      this._prepareProgrammaticFaultSearch();
       this._render();
       this._scrollDrawerIntoView();
       this._scrollHighlightIntoView();
@@ -1352,9 +1432,10 @@ class ZhonghongVrfPanel extends HTMLElement {
       const key = `${family}:${code}`;
       this._faultFamily = "all";
       this._faultQuery = code;
-      this._highlightFault = code;
+      this._highlightFault = this._faultHighlightKey(family, code);
       this._expandedFault = key;
       this._scrollCatalogOnNextRender = true;
+      this._prepareProgrammaticFaultSearch();
       const match = (this._snapshot?.units || []).find((unit) => {
         const unitCode = extractLetterCode(unit);
         return unitCode === String(code).toUpperCase();

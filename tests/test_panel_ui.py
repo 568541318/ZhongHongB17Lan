@@ -38,3 +38,10 @@ def test_panel_keeps_websocket_controls_and_refresh_guards() -> None:
     assert "mobile-select-all" in source
     assert "_pruneSelection" in source
     assert "_catalogScrollTop" in source
+    assert "if (this._busy)" in source
+    assert "connectedCallback" in source
+    assert "_skipSearchCapture" in source
+    assert "indeterminate" in source
+    assert 'typeof snapshot !== "object"' in source
+    assert "Array.isArray(this._snapshot?.units)" in source
+    assert "_faultHighlightKey" in source

@@ -12,6 +12,12 @@
 - Rescan drops disappeared units from the selection so the batch-bar count stays accurate.
 - Phone layout shows a select-all control, and row checkboxes have a larger hit area.
 - Mapping textarea refreshes from the server when the local draft is clean, and still keeps an in-progress clear or edit.
+- Rapid double-clicks no longer send overlapping panel commands. Row power buttons, type selects, and mapping save disable while a command is in flight.
+- Shared fault codes such as `F10` highlight only the matching hydro / VRF / central catalog row.
+- Fault-pill clicks still update the lookup search on Safari / Home Assistant iOS, where the search box may keep focus.
+- Partial unit selection marks both select-all checkboxes as indeterminate.
+- Detach and re-attach restart polling and the WebSocket subscription without leaking a pending subscribe.
+- Null snapshots and missing `units` arrays no longer throw in the panel.
 
 ### Changed
 
