@@ -29,23 +29,30 @@
     "step": {
       "init": {
         "title": "中弘 B17 选项",
-        "description": "轮询作为本地推送的兜底。将间隔设为 0 可关闭轮询。",
+        "description": "轮询作为本地推送的兜底。将间隔设为 0 可关闭轮询。可为每台设备标记地暖水模块；保持自动时，设定温度高于 30°C 会识别为水模块。",
         "data": {
           "scan_interval": "轮询间隔（秒）",
           "enable_ascii_fault_query": "实验性 0x50/0x04 ASCII 故障查询",
           "fault_mapping": "自定义东芝故障码映射",
-          "enable_panel": "启用 VRF 管理侧边栏面板"
+          "enable_panel": "启用 VRF 管理侧边栏面板",
+          "hydro_min_temp": "水模块最低设定温度（°C）",
+          "hydro_max_temp": "水模块最高设定温度（°C）",
+          "unit_types": "逐台设备类型"
         },
         "data_description": {
           "scan_interval": "默认 60 秒。设为 0 可关闭兜底轮询。",
-          "enable_ascii_fault_query": "可选实验查询。仅在网关固件支持 0x50 0x04 时开启。",
-          "fault_mapping": "JSON 或 0x1A=排水泵异常 这样的行。请以室内机/室外机显示的故障码为准。",
-          "enable_panel": "注册“东芝空调管理”侧边栏面板。"
+          "enable_ascii_fault_query": "可选实验查询。仅在网关固件支持 0x50 0x04 时开启周期查询。面板仍可单次查询。",
+          "fault_mapping": "JSON 或 0x1A=排水泵异常 这样的行。请以室内机/室外机显示的故障码为准。若说明中含 A01 这类东芝字母码，会自动补全内置知识库。",
+          "enable_panel": "注册“东芝空调管理”侧边栏面板。",
+          "hydro_min_temp": "默认 20°C。仅用于识别为地暖水模块的设备。",
+          "hydro_max_temp": "默认 55°C。空调内机仍为 16–30°C。",
+          "unit_types": "设备尚未加载时使用。每行如 01-02=hydro。取值：auto、indoor、hydro。"
         }
       }
     },
     "error": {
-      "invalid_fault_mapping": "无法解析故障码映射。请使用 JSON 或 0x1A=排水泵异常 这样的行。"
+      "invalid_fault_mapping": "无法解析故障码映射。请使用 JSON 或 0x1A=排水泵异常 这样的行。",
+      "invalid_hydro_temp_range": "水模块最高温度必须大于或等于最低温度。"
     }
   },
   "entity": {

@@ -1,5 +1,44 @@
 # Changelog
 
+## [2.1.0] - 2026-12-29
+
+### Added
+
+- Management panel now reads Home Assistant device, climate entity, and area registries. Display-name priority is device `name_by_user`, renamed climate entity, device `name`, then `空调 xx-xx`. Snapshots keep the legacy `name` field and add `display_name`, `area_id`, `area_name`, and `device_id`.
+- Listeners for device / entity / area registry updates refresh the panel without a manual reload, and are removed on unload.
+- Split Toshiba fault knowledge base (`hydro` / `vrf` / `central`) with Chinese meaning, cause, self-check or repair guidance. `F10` and `F11` resolve differently for hydro modules and VRF indoor units.
+- Structured fault fields on climate / sensor attributes, snapshots, and the event timeline: `fault_meaning`, `fault_cause`, `fault_action`, `fault_fix`.
+- Built-in `0xFF` label: gateway communication loss after more than 15 minutes without data exchange.
+- Clickable panel fault drawer, searchable fault catalog, and a one-shot **查询东芝故障码** button that sends `0x50 0x04` without enabling periodic polling.
+- Per-unit device type in Options Flow and the panel (`auto` / `indoor` / `hydro`). Auto mode treats a target above 30°C as hydro and remembers that detection for the session.
+- Configurable hydro temperature range, default 20–55°C. Indoor VRF units remain 16–30°C.
+- Panel shows stored mode while a unit is off, and marks hydro rows with **水模块/地暖**.
+- **批量制冷 25°C** skips hydro units unless the user explicitly selects them.
+
+### Fixed
+
+- Panel **保存** button in the fault-mapping row no longer wraps onto two lines.
+- Fault column now shows `ascii_fault`, `fault_description`, and the built-in `0xFF` communication-loss text instead of only `0x00 正常` / `0xNN 故障`.
+
+### Fixed after audit
+
+- Climate `min_temp` / `max_temp` stay live properties so a hydro unit can accept 45°C after auto-detect or a type switch.
+- Registry listeners ignore unrelated HA devices/entities/areas and always unsubscribe on unload or failed setup.
+- Climate entity `area_id` now overrides the parent device area.
+- Panel 5-second refresh keeps search text, mapping drafts, focus, drawer, checkboxes, and filter pills.
+- Batch cool reports skipped hydro addresses. VRF `F11` and `L07` resolve separately from the hydro table.
+- ASCII placeholders such as `00` / `0000` are treated as no fault, so normal panel rows stay green.
+- Clearing the fault-mapping textarea is no longer overwritten by the 5-second panel refresh.
+- Panel JS URLs include `?v=<manifest version>` so HACS upgrades do not keep serving cached v2.0.0 frontend code.
+- Climate and panel control commands now report `网关离线，指令未发送` when the gateway send fails.
+- Opening a fault drawer on a narrow screen scrolls the troubleshooting card into view.
+
+### Compatibility
+
+- No unique ID, device identifier, or existing snapshot field was removed. HACS can upgrade v2.0.0 to v2.1.0 without reconfiguration.
+- Periodic `0x50 0x04` polling remains off by default.
+- Raw Byte.11 values are still never guessed into Toshiba letter codes.
+
 ## [2.0.0] - 2026-12-29
 
 ### Breaking changes

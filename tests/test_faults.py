@@ -29,6 +29,12 @@ def test_nonzero_fault_without_mapping_is_unknown() -> None:
     assert resolve_fault_description(0x1A) == "未知故障 0x1A"
 
 
+def test_ff_fault_is_gateway_comm_loss() -> None:
+    assert format_error_code_hex(0xFF) == "0xFF"
+    assert has_fault(0xFF) is True
+    assert "通信失联" in (resolve_fault_description(0xFF) or "")
+
+
 def test_custom_mapping_from_key_value_and_json() -> None:
     mapping = parse_fault_mapping("0x1A=排水泵异常\n0x2B:压缩机保护")
     assert mapping[0x1A] == "排水泵异常"

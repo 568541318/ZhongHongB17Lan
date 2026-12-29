@@ -19,6 +19,7 @@ from .const import (
     PANEL_JS_PATH,
     PANEL_TITLE,
     PANEL_URL_PATH,
+    versioned_panel_js_url,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -38,6 +39,7 @@ async def async_register_panel(hass: HomeAssistant) -> None:
     except RuntimeError:
         _LOGGER.debug("Static path %s already registered", PANEL_JS_PATH)
 
+    panel_url = versioned_panel_js_url()
     try:
         async_register_built_in_panel(
             hass,
@@ -51,8 +53,8 @@ async def async_register_panel(hass: HomeAssistant) -> None:
                     "name": PANEL_ELEMENT,
                     "embed_iframe": False,
                     "trust_external": False,
-                    "js_url": PANEL_JS_PATH,
-                    "module_url": PANEL_JS_PATH,
+                    "js_url": panel_url,
+                    "module_url": panel_url,
                 }
             },
         )

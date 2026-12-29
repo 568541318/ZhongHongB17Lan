@@ -49,6 +49,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     runtime.gateway_device_id = gateway.id
 
     hass.data[DOMAIN][entry.entry_id] = runtime
+    runtime.async_start_registry_listeners()
+    entry.async_on_unload(runtime.async_stop_registry_listeners)
     async_register_websocket_api(hass)
 
     try:
@@ -66,12 +68,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    runtime: ZhongHongRuntime | None = hass.data.get(DOMAIN, {}).pop(
-        entry.entry_id, None
-    )
-    if runtime is not None:
-        await runtime.async_shutdown()
+    runtime: ZhongHongRuntime | None = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    unload_ok = False
+    try:
+        unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    finally:
+        hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
+        if runtime is not None:
+            await runtime.async_shutdown()
 
     remaining = [
         key

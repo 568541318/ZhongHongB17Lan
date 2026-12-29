@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, SIGNAL_UNITS_CHANGED
 from .entity import ZhongHongUnitEntity
-from .faults import format_error_code_hex, resolve_fault_description
+from .faults import format_error_code_hex
 from .runtime import ZhongHongRuntime
 
 
@@ -61,9 +61,14 @@ class ZhongHongFaultCodeSensor(ZhongHongUnitEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict:
+        details = self.runtime.unit_fault_details(self._device)
         return {
             "error_code": self._device.error_code,
             "ascii_fault": self._device.ascii_fault,
+            "fault_meaning": details["fault_meaning"],
+            "fault_cause": details["fault_cause"],
+            "fault_action": details["fault_action"],
+            "fault_fix": details["fault_fix"],
         }
 
 
@@ -81,8 +86,15 @@ class ZhongHongFaultDescriptionSensor(ZhongHongUnitEntity, SensorEntity):
 
     @property
     def native_value(self) -> str | None:
-        return resolve_fault_description(
-            self._device.error_code,
-            self.runtime.fault_mapping,
-            self._device.ascii_fault,
-        )
+        return self.runtime.unit_fault_details(self._device)["fault_description"]
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        details = self.runtime.unit_fault_details(self._device)
+        return {
+            "fault_meaning": details["fault_meaning"],
+            "fault_cause": details["fault_cause"],
+            "fault_action": details["fault_action"],
+            "fault_fix": details["fault_fix"],
+            "ascii_fault": self._device.ascii_fault,
+        }
