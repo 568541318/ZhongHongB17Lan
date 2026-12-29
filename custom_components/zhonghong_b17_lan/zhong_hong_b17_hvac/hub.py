@@ -142,7 +142,8 @@ class ZhongHongGateway:
                 sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPALIVE, TCP_KEEPIDLE)
         sock.settimeout(10.0)
         sock.connect((self.ip_addr, self.port))
-        sock.settimeout(None)
+        # Keep a finite timeout so a concurrent send cannot leave recv blocked forever.
+        sock.settimeout(5.0)
         return sock
 
     def _close_socket_locked(self) -> None:
@@ -238,24 +239,25 @@ class ZhongHongGateway:
             if self.sock is None and not self._open_socket_locked():
                 return False
             sock = self.sock
-            if sock is None:
-                return False
-            try:
-                sock.settimeout(5.0)
-                logger.debug("send >> %s", ac_data.hex())
-                sock.send(payload)
-                sock.settimeout(None)
-                self.last_tx_ts = time.time()
-                self._record_frame("tx", payload)
-                return True
-            except OSError as err:
-                logger.error(
-                    "Send error to gateway %s:%s: %s", self.ip_addr, self.port, err
-                )
-                self._close_socket_locked()
-                self._schedule_backoff_locked(str(err))
-                self._record_event("disconnect", f"send failed: {err}")
-                return False
+        if sock is None:
+            return False
+        try:
+            logger.debug("send >> %s", ac_data.hex())
+            sock.send(payload)
+        except OSError as err:
+            logger.error(
+                "Send error to gateway %s:%s: %s", self.ip_addr, self.port, err
+            )
+            with self._lock:
+                if self.sock is sock:
+                    self._close_socket_locked()
+                    self._schedule_backoff_locked(str(err))
+                    self._record_event("disconnect", f"send failed: {err}")
+            return False
+        with self._lock:
+            self.last_tx_ts = time.time()
+            self._record_frame("tx", payload)
+        return True
 
     def _recv_chunk(self) -> bytes | None:
         with self._lock:
@@ -263,9 +265,7 @@ class ZhongHongGateway:
         if sock is None:
             return None
         try:
-            sock.settimeout(5.0)
             data = sock.recv(SOCKET_BUFSIZE)
-            sock.settimeout(None)
         except TimeoutError:
             return None
         except OSError as err:

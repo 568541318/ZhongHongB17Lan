@@ -52,3 +52,17 @@ def test_incomplete_tail_is_kept() -> None:
     frames, leftover = extract_frames(frame[:8])
     assert frames == []
     assert leftover == frame[:8]
+
+
+def test_corrupt_ac_num_does_not_hang_or_grow_forever() -> None:
+    # 0x50 0xFF with ac_num 255 would claim a huge frame; oversized totals are skipped.
+    garbage = bytes([0x01, 0x50, 0xFF, 0xFF]) + b"\x00" * 20
+    frames, leftover = extract_frames(garbage)
+    assert frames == []
+    assert len(leftover) <= len(garbage)
+
+
+def test_buffer_cap_drops_oldest_bytes() -> None:
+    buf = FrameBuffer(max_size=32)
+    buf.feed(b"\x00" * 40)
+    assert len(buf) <= 32

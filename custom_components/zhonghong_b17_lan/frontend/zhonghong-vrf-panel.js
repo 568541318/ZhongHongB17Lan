@@ -27,6 +27,15 @@ const EVENT_LABELS = {
   ascii_fault: "ASCII故障",
 };
 
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
 class ZhonghongVrfPanel extends HTMLElement {
   constructor() {
     super();
@@ -137,7 +146,7 @@ class ZhonghongVrfPanel extends HTMLElement {
     return bytes
       .map((byte, index) => {
         const cls = highlights.has(index) ? "hex-byte fault" : "hex-byte";
-        return `<span class="${cls}" title="Byte.${index}">${byte}</span>`;
+        return `<span class="${cls}" title="Byte.${index}">${escapeHtml(byte)}</span>`;
       })
       .join(" ");
   }
@@ -232,7 +241,7 @@ class ZhonghongVrfPanel extends HTMLElement {
             <h1>东芝 VRF 中央空调管理面板</h1>
             <div class="status-pill">
               <span class="dot ${connected ? "on" : "off"}"></span>
-              B17 网关${connected ? "在线" : "离线"} · ${snap ? `${snap.host}:${snap.port}` : "加载中"}
+              B17 网关${connected ? "在线" : "离线"} · ${snap ? `${escapeHtml(snap.host)}:${escapeHtml(snap.port)}` : "加载中"}
             </div>
           </div>
           <div class="toolbar">
@@ -243,7 +252,7 @@ class ZhonghongVrfPanel extends HTMLElement {
             <button data-act="refresh" ${this._busy ? "disabled" : ""}>立即刷新</button>
           </div>
         </div>
-        ${this._error ? `<div class="error">${this._error}</div>` : ""}
+        ${this._error ? `<div class="error">${escapeHtml(this._error)}</div>` : ""}
         <div class="grid">
           <section class="card">
             <h2>室内机状态矩阵</h2>
@@ -276,9 +285,9 @@ class ZhonghongVrfPanel extends HTMLElement {
                     <span class="dot ${event.kind === "fault" ? "off" : event.kind === "recover" || event.kind === "connected" ? "on" : ""}"></span>
                     <div>
                       <div class="muted">${this._formatTime(event.ts)}</div>
-                      <div>${event.message}</div>
+                      <div>${escapeHtml(event.message)}</div>
                     </div>
-                    <span class="tag">${EVENT_LABELS[event.kind] || event.kind}</span>
+                    <span class="tag">${escapeHtml(EVENT_LABELS[event.kind] || event.kind)}</span>
                   </div>
                 `).join("") || `<div class="muted">暂无记录</div>`}
               </div>
@@ -297,7 +306,7 @@ class ZhonghongVrfPanel extends HTMLElement {
                 <input type="text" id="map-label" placeholder="东芝实机故障说明">
                 <button data-act="add_map">保存</button>
               </div>
-              <textarea id="map-all" placeholder="0x1A=排水泵异常">${this._mappingDraft}</textarea>
+              <textarea id="map-all" placeholder="0x1A=排水泵异常">${escapeHtml(this._mappingDraft)}</textarea>
               <div class="hint">说明：Byte.11 为故障码字段，高亮显示当前故障码。请以东芝室内机/室外机显示为准后写入映射。</div>
             </section>
           </div>
@@ -344,15 +353,15 @@ class ZhonghongVrfPanel extends HTMLElement {
         : `${unit.target_temperature ?? "--"}°C/${unit.current_temperature ?? "--"}°C`;
     return `
       <tr class="${fault ? "fault-row" : ""}">
-        <td><input class="unit-select" type="checkbox" data-key="${key}" ${this._selected.has(key) ? "checked" : ""}></td>
-        <td>${unit.name}</td>
-        <td>${unit.address}</td>
+        <td><input class="unit-select" type="checkbox" data-key="${escapeHtml(key)}" ${this._selected.has(key) ? "checked" : ""}></td>
+        <td>${escapeHtml(unit.name)}</td>
+        <td>${escapeHtml(unit.address)}</td>
         <td>${unit.is_on == null ? "未知" : unit.is_on ? "开启" : "关闭"}</td>
-        <td>${mode}</td>
-        <td>${temps}</td>
-        <td>${unit.is_on ? fan : "--"}</td>
-        <td class="${fault ? "bad" : unit.error_code == null ? "muted" : "ok"}">${faultText}</td>
-        <td><button data-act="toggle" data-out="${unit.addr_out}" data-in="${unit.addr_in}" data-on="${unit.is_on ? "1" : "0"}">${unit.is_on ? "关闭" : "开启"}</button></td>
+        <td>${escapeHtml(mode)}</td>
+        <td>${escapeHtml(temps)}</td>
+        <td>${unit.is_on ? escapeHtml(fan) : "--"}</td>
+        <td class="${fault ? "bad" : unit.error_code == null ? "muted" : "ok"}">${escapeHtml(faultText)}</td>
+        <td><button data-act="toggle" data-out="${escapeHtml(unit.addr_out)}" data-in="${escapeHtml(unit.addr_in)}" data-on="${unit.is_on ? "1" : "0"}">${unit.is_on ? "关闭" : "开启"}</button></td>
       </tr>
     `;
   }

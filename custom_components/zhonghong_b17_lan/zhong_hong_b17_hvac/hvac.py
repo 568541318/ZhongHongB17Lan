@@ -153,9 +153,23 @@ class HVAC:
         self._ctrl_ac(protocol.FuncCode.CTL_TEMPERATURE, int(temperature))
 
     def set_fan_mode(self, fan_mode: str) -> None:
-        self._ctrl_ac(protocol.FuncCode.CTL_FAN_MODE, protocol.StatusFanMode[fan_mode])
+        if not fan_mode:
+            logger.error("Refusing empty fan mode")
+            return
+        try:
+            mode = protocol.StatusFanMode[fan_mode]
+        except KeyError:
+            logger.error("Unsupported fan mode: %s", fan_mode)
+            return
+        self._ctrl_ac(protocol.FuncCode.CTL_FAN_MODE, mode)
 
     def set_operation_mode(self, operation_mode: str) -> None:
-        self._ctrl_ac(
-            protocol.FuncCode.CTL_OPERATION, protocol.StatusOperation[operation_mode]
-        )
+        if not operation_mode:
+            logger.error("Refusing empty operation mode")
+            return
+        try:
+            mode = protocol.StatusOperation[operation_mode]
+        except KeyError:
+            logger.error("Unsupported operation mode: %s", operation_mode)
+            return
+        self._ctrl_ac(protocol.FuncCode.CTL_OPERATION, mode)

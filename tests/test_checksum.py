@@ -27,7 +27,8 @@ def test_corrupted_payload_is_rejected() -> None:
 def test_checksum_compares_computed_sum_not_itself() -> None:
     frame = build_status_frame([(1, 1, 0, 26, 4, 4, 26, 0x00)])
     received = frame[-1]
-    computed = sum(frame[:-1]) % 256
+    computed = sum(frame[:-1]) & 0xFF
     assert computed == received
+    assert computed == (sum(frame[:-1]) % 256)
     tampered = frame[:-1] + bytes([(received + 1) % 256])
     assert validate(tampered) is False

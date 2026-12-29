@@ -161,6 +161,41 @@ def test_empty_recv_closes_socket_and_records_disconnect() -> None:
     assert any(event["kind"] == "disconnect" for event in gw.snapshot_events())
 
 
+def test_send_is_not_blocked_by_recv() -> None:
+    started = threading.Event()
+    release = threading.Event()
+
+    class BlockingSocket(FakeSocket):
+        def recv(self, _size: int) -> bytes:
+            started.set()
+            release.wait(timeout=2)
+            raise TimeoutError()
+
+    sock = BlockingSocket()
+    gw = ZhongHongGateway("127.0.0.1", 9999, 1, socket_factory=lambda: sock)
+    gw.open_socket()
+
+    def _recv() -> None:
+        gw._recv_chunk()
+
+    thread = threading.Thread(target=_recv)
+    thread.start()
+    assert started.wait(timeout=1)
+    send_done = threading.Event()
+
+    def _send() -> None:
+        gw.query_all_status()
+        send_done.set()
+
+    sender = threading.Thread(target=_send)
+    sender.start()
+    assert send_done.wait(timeout=0.5)
+    release.set()
+    thread.join(timeout=1)
+    sender.join(timeout=1)
+    assert sock.sent
+
+
 def test_send_error_does_not_recurse_into_query() -> None:
     sock = FakeSocket()
 

@@ -8,6 +8,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
+from .climate_maps import protocol_fan_from_ha, protocol_mode_from_hvac
 from .const import CONF_FAULT_MAPPING, DOMAIN
 from .faults import parse_fault_mapping, serialize_fault_mapping
 from .runtime import ZhongHongRuntime
@@ -146,15 +147,20 @@ async def ws_batch_control(
             elif action == "all_off" or msg.get("turn_on") is False:
                 device.turn_off()
             mode = msg.get("hvac_mode")
-            if mode and mode != "off":
+            if mode and str(mode).lower() != "off":
+                protocol_mode = protocol_mode_from_hvac(str(mode))
+                if protocol_mode is None:
+                    continue
                 if not device.is_on:
                     device.turn_on()
-                device.set_operation_mode(mode.upper())
+                device.set_operation_mode(protocol_mode)
             if msg.get("temperature") is not None:
                 device.set_temperature(msg["temperature"])
             fan_mode = msg.get("fan_mode")
             if fan_mode:
-                device.set_fan_mode(fan_mode)
+                protocol_fan = protocol_fan_from_ha(str(fan_mode))
+                if protocol_fan is not None:
+                    device.set_fan_mode(protocol_fan)
 
     await hass.async_add_executor_job(_apply)
     await runtime.async_refresh()

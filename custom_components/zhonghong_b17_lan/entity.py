@@ -43,13 +43,15 @@ class ZhongHongUnitEntity(Entity):
     def __init__(self, runtime: ZhongHongRuntime, device: ZhongHongHVAC) -> None:
         self.runtime = runtime
         self._device = device
-        self._attr_device_info = DeviceInfo(
+        device_info = DeviceInfo(
             identifiers={runtime.unit_identifier(device.addr_out, device.addr_in)},
             name=f"空调 {device.addr_out:02d}-{device.addr_in:02d}",
             manufacturer="Toshiba",
             model=INDOOR_MODEL,
-            via_device=runtime.gateway_identifier,
         )
+        if runtime.gateway_device_id:
+            device_info["via_device_id"] = runtime.gateway_device_id
+        self._attr_device_info = device_info
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(self.runtime.async_add_listener(self.async_write_ha_state))

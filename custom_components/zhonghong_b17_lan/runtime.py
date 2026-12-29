@@ -51,6 +51,8 @@ class ZhongHongRuntime:
         self._listeners: list[Callable[[], None]] = []
         self._unsub_poll: Callable[[], None] | None = None
         self._online: dict[tuple[int, int], int] = {}
+        self.gateway_device_id: str | None = None
+        self.applied_options: dict[str, Any] = dict(entry.options)
 
         self.hub.add_event_callback(self._on_hub_event)
         self.hub.add_online_callback(self._on_online)
@@ -137,6 +139,10 @@ class ZhongHongRuntime:
 
     async def async_setup(self) -> None:
         discovered = await self.hass.async_add_executor_job(self._discover_and_start)
+        if not discovered and not self.hub.connected:
+            raise OSError(
+                f"Unable to connect to ZhongHong gateway {self.host}:{self.port}"
+            )
         if not discovered:
             _LOGGER.warning(
                 "No indoor units discovered on ZhongHong gateway %s:%s",

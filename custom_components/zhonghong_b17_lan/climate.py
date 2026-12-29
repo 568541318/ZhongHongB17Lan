@@ -7,11 +7,6 @@ from typing import Any
 
 from homeassistant.components.climate import (
     ATTR_HVAC_MODE,
-    FAN_AUTO,
-    FAN_HIGH,
-    FAN_LOW,
-    FAN_MEDIUM,
-    FAN_MIDDLE,
     ClimateEntity,
     ClimateEntityFeature,
     HVACMode,
@@ -22,6 +17,12 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .climate_maps import (
+    PROTOCOL_TO_FAN,
+    PROTOCOL_TO_HVAC,
+    protocol_fan_from_ha,
+    protocol_mode_from_hvac,
+)
 from .const import DOMAIN, SIGNAL_UNITS_CHANGED
 from .entity import ZhongHongUnitEntity
 from .faults import format_error_code_hex, has_fault, resolve_fault_description
@@ -35,26 +36,6 @@ MODE_TO_STATE = {
     "HEAT": HVACMode.HEAT,
     "DRY": HVACMode.DRY,
     "FAN_ONLY": HVACMode.FAN_ONLY,
-}
-
-FAN_MODE_MAP = {
-    FAN_AUTO: "AUTO",
-    FAN_LOW: "LOW",
-    FAN_MEDIUM: "MID",
-    FAN_HIGH: "HIGH",
-    FAN_MIDDLE: "MID",
-    "medium_high": "MIDHIGH",
-    "medium_low": "MIDLOW",
-    "breeze": "BREEZE",
-}
-FAN_MODE_REVERSE_MAP = {
-    "AUTO": FAN_AUTO,
-    "LOW": FAN_LOW,
-    "MID": FAN_MEDIUM,
-    "HIGH": FAN_HIGH,
-    "MIDHIGH": "medium_high",
-    "MIDLOW": "medium_low",
-    "BREEZE": "breeze",
 }
 
 
@@ -125,7 +106,10 @@ class ZhongHongClimate(ZhongHongUnitEntity, ClimateEntity):
             return None
         if isinstance(operation, int):
             return None
-        return MODE_TO_STATE.get(str(operation))
+        mapped = PROTOCOL_TO_HVAC.get(str(operation))
+        if mapped is None:
+            return MODE_TO_STATE.get(str(operation))
+        return HVACMode(mapped)
 
     @property
     def native_current_temperature(self) -> float | None:
@@ -148,24 +132,26 @@ class ZhongHongClimate(ZhongHongUnitEntity, ClimateEntity):
             return None
         if isinstance(current, int):
             return f"unknown_{current}"
-        return FAN_MODE_REVERSE_MAP.get(str(current), str(current).lower())
+        return PROTOCOL_TO_FAN.get(str(current))
 
     @property
     def fan_modes(self) -> list[str]:
         modes = []
         for name in self._device.fan_list:
-            mapped = FAN_MODE_REVERSE_MAP.get(name)
+            mapped = PROTOCOL_TO_FAN.get(name)
             if mapped and mapped not in modes:
                 modes.append(mapped)
         return modes
 
     @property
     def min_temp(self) -> float:
-        return self._device.min_temp
+        value = self._device.min_temp
+        return 16.0 if value is None else float(value)
 
     @property
     def max_temp(self) -> float:
-        return self._device.max_temp
+        value = self._device.max_temp
+        return 30.0 if value is None else float(value)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -204,13 +190,17 @@ class ZhongHongClimate(ZhongHongUnitEntity, ClimateEntity):
             return
         if not self._device.is_on:
             await self.async_turn_on()
+        protocol_mode = protocol_mode_from_hvac(str(hvac_mode))
+        if protocol_mode is None:
+            _LOGGER.error("Unsupported HVAC mode: %s", hvac_mode)
+            return
         await self.hass.async_add_executor_job(
-            self._device.set_operation_mode, hvac_mode.upper()
+            self._device.set_operation_mode, protocol_mode
         )
 
     async def async_set_fan_mode(self, fan_mode: str) -> None:
-        mapped_mode = FAN_MODE_MAP.get(fan_mode)
-        if not mapped_mode:
+        mapped_mode = protocol_fan_from_ha(fan_mode)
+        if mapped_mode is None:
             _LOGGER.error("Unsupported fan mode: %s", fan_mode)
             return
         await self.hass.async_add_executor_job(self._device.set_fan_mode, mapped_mode)
