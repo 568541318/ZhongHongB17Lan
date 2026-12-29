@@ -3,11 +3,11 @@
 Home Assistant custom integration for **Toshiba VRF central air conditioning** controlled through a **ZhongHong B17 LAN gateway**.
 
 - Domain: `zhonghong_b17_lan`
-- Version: `2.1.0`
+- Version: `2.1.1`
 - Minimum Home Assistant: **2026.11.0**
 - Target runtime: Home Assistant OS 18.4, Core 2026.12.3
 
-v2.1.0 is a HACS-compatible upgrade from v2.0.0. Entity unique IDs and device identifiers stay the same. The management panel now follows Home Assistant device names and areas, treats floor-heating hydro modules separately from VRF indoor units, and explains Toshiba letter fault codes with a split knowledge base.
+v2.1.1 is a HACS-compatible upgrade from v2.1.0 and v2.0.0. Entity unique IDs and device identifiers stay the same. The management panel now follows Home Assistant device names and areas, treats floor-heating hydro modules separately from VRF indoor units, explains Toshiba letter fault codes with a split knowledge base, and keeps the indoor-unit table inside the left card on desktop and mobile.
 
 ## Features
 
@@ -52,9 +52,9 @@ config/
 
 Restart Home Assistant, then add the integration from the UI.
 
-## Upgrade from v2.0.0
+## Upgrade from v2.0.0 / v2.1.0
 
-HACS can update v2.0.0 to v2.1.0 in place. Restart Home Assistant after the update. Existing unique IDs, device identifiers, dashboards, and automations keep working. New options use defaults: unit type `auto`, hydro range `20–55°C`, and periodic `0x50 0x04` polling remains off.
+HACS can update v2.0.0 or v2.1.0 to v2.1.1 in place. Restart Home Assistant after the update. Existing unique IDs, device identifiers, dashboards, and automations keep working. New options use defaults: unit type `auto`, hydro range `20–55°C`, and periodic `0x50 0x04` polling remains off.
 
 ## v1.0.0 YAML → v2.0.0 UI migration
 
@@ -134,16 +134,16 @@ When **Enable VRF panel** is on, Home Assistant shows **东芝空调管理** in 
 
 The panel provides:
 
-- Home Assistant device / entity names, with the area as a second line
-- Hydro / floor-heating badges, stored mode while off (`关机（制热）`), and a per-unit type switch
+- Home Assistant device / entity names, with area and address on a second line
+- KPI strip for running, faulted, and hydro units
+- Hydro / floor-heating badges, semantic run-state pills, and a **配置设备类型** mode for the per-unit type switch
+- Separated daily HVAC actions and diagnostic actions, plus a selection batch bar
 - Batch on/off and batch cool 25°C; batch cool skips hydro units unless they are explicitly selected
-- Fault column with ASCII codes, mapped descriptions, and `0xFF` communication loss
+- Fault pills with ASCII codes, mapped descriptions, and `0xFF` communication loss
 - Clickable fault drawer with meaning, causes, self-check steps, and repair boundary
 - Searchable Toshiba fault catalog filtered by 地暖水模块 / VRF 多联机 / 中央控制
-- One-shot **查询东芝故障码** (`0x50 0x04`) that leaves periodic polling off
-- Fault and reconnect timeline
-- Raw HEX frame viewer with Byte.11 highlighted
-- Inline editor that saves custom fault mappings into the config entry options
+- One-shot **查故障码** (`0x50 0x04`) that leaves periodic polling off
+- Collapsible connection history and raw HEX / mapping editor
 
 ## Real-device Toshiba fault-code verification
 
@@ -155,7 +155,7 @@ Recommended procedure:
 2. Download diagnostics, or open the Scheme C panel and inspect the highlighted Byte.11 value.
 3. Read the code shown on the Toshiba unit (for example `P01`, `E04`, or a service code).
 4. Save a mapping such as `0x1A=排水泵异常` in Options or the panel editor.
-5. Leave periodic experimental `0x50 0x04` polling off unless you have confirmed that your B17 firmware returns ASCII fault records. Use the panel **查询东芝故障码** button for a single probe. If the gateway does not answer, the panel reports that the firmware may not support `0x50 0x04`.
+5. Leave periodic experimental `0x50 0x04` polling off unless you have confirmed that your B17 firmware returns ASCII fault records. Use the panel **查故障码** button for a single probe. If the gateway does not answer, the panel reports that the firmware may not support `0x50 0x04`.
 
 ## Protocol reliability fixes in 2.0.0
 

@@ -1,5 +1,32 @@
 # Changelog
 
+## [2.1.1] - 2026-12-29
+
+### Fixed
+
+- Management panel layout no longer lets the indoor-unit table overflow the left card into the fault-catalog column. Grid tracks use `minmax(0, …)`, cards contain overflow, and the status table stays inside the left card on desktop, tablet, and phone widths.
+- Panel JS cache-busting URL now follows `?v=2.1.1`.
+- Clicking a unit fault pill or catalog item now sets the lookup search, resets the family filter to 全部, and expands the matching hydro / VRF / central entry.
+- The top **批量制冷 25°C** button always cools all indoor units. Selected-unit cooling stays on the batch bar, including the hydro confirmation.
+- Fault lookup keeps its scroll position across the 5-second refresh unless a fault click needs to reveal a match.
+- Rescan drops disappeared units from the selection so the batch-bar count stays accurate.
+- Phone layout shows a select-all control, and row checkboxes have a larger hit area.
+- Mapping textarea refreshes from the server when the local draft is clean, and still keeps an in-progress clear or edit.
+- Rapid double-clicks no longer send overlapping panel commands. Row power buttons, type selects, and mapping save disable while a command is in flight.
+- Shared fault codes such as `F10` highlight only the matching hydro / VRF / central catalog row.
+- Fault-pill clicks still update the lookup search on Safari / Home Assistant iOS, where the search box may keep focus.
+- Partial unit selection marks both select-all checkboxes as indeterminate.
+- Detach and re-attach restart polling and the WebSocket subscription without leaking a pending subscribe.
+- Null snapshots and missing `units` arrays no longer throw in the panel.
+- Catalog clicks for shared codes such as `F10` open the matching family unit drawer, and clear a stale drawer when no live unit matches.
+
+### Changed
+
+- Redesigned the management panel for daily use: KPI strip, separated HVAC / diagnostic toolbars, contextual selection batch bar, dismissible ASCII notice, combined room/status columns, and a type-config mode that hides the per-unit type dropdown until needed.
+- Left card title is **室内机与水模块状态**.
+- Fault lookup uses divider lists with expandable cause/fix details. Connection history and raw HEX / mapping editor are collapsible so the dashboard fits a 1280×800 viewport.
+- Light and dark themes follow Home Assistant CSS variables, with visible focus rings and larger mobile touch targets.
+
 ## [2.1.0] - 2026-12-29
 
 ### Added
