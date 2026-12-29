@@ -3,11 +3,11 @@
 Home Assistant custom integration for **Toshiba VRF central air conditioning** controlled through a **ZhongHong B17 LAN gateway**.
 
 - Domain: `zhonghong_b17_lan`
-- Version: `2.0.0`
+- Version: `2.1.0`
 - Minimum Home Assistant: **2026.11.0**
 - Target runtime: Home Assistant OS 18.4, Core 2026.12.3
 
-This release replaces the v1 YAML climate platform with a HACS-ready UI integration, fault monitoring, a native Sections dashboard template, and an optional VRF management panel.
+v2.1.0 is a HACS-compatible upgrade from v2.0.0. Entity unique IDs and device identifiers stay the same. The management panel now follows Home Assistant device names and areas, treats floor-heating hydro modules separately from VRF indoor units, and explains Toshiba letter fault codes with a split knowledge base.
 
 ## Features
 
@@ -15,6 +15,9 @@ This release replaces the v1 YAML climate platform with a HACS-ready UI integrat
 - Automatic indoor-unit discovery
 - Climate control: power, mode, target temperature, fan speed
 - Fault monitoring from status Byte.11 (`error_code`), never treating unread values as normal
+- Built-in Toshiba fault knowledge base split by hydro / VRF / central control
+- Optional one-shot `0x50 0x04` ASCII fault query from the management panel
+- Per-unit indoor / hydro classification, including auto-detect when the target is above 30°C
 - Device Registry (gateway + one device per indoor unit)
 - Diagnostics download with recent raw HEX frames and reconnect/fault history
 - Scheme A: Config Flow / Options Flow
@@ -48,6 +51,10 @@ config/
 ```
 
 Restart Home Assistant, then add the integration from the UI.
+
+## Upgrade from v2.0.0
+
+HACS can update v2.0.0 to v2.1.0 in place. Restart Home Assistant after the update. Existing unique IDs, device identifiers, dashboards, and automations keep working. New options use defaults: unit type `auto`, hydro range `20–55°C`, and periodic `0x50 0x04` polling remains off.
 
 ## v1.0.0 YAML → v2.0.0 UI migration
 
@@ -87,14 +94,17 @@ The flow connects to the gateway and discovers indoor units before creating the 
 | --- | --- | --- |
 | Polling interval | `60` seconds | Fallback query of all units. `0` disables polling. |
 | Experimental `0x50 0x04` ASCII fault query | Off | Opt-in OEM ASCII fault probe. Ignored if the gateway does not support it. |
-| Custom Toshiba fault mapping | empty | JSON or lines such as `0x1A=排水泵异常` |
+| Custom Toshiba fault mapping | empty | JSON or lines such as `0x1A=排水泵异常`. If the label contains a letter code such as `A01`, the knowledge base fills in cause and fix steps. |
 | Enable VRF panel | On | Registers the **东芝空调管理** sidebar panel |
+| Per-unit device type | `auto` | `auto` / `indoor` / `hydro`. Auto treats a target above 30°C as a hydro / floor-heating module. |
+| Hydro minimum temperature | `20` °C | Climate range for units resolved as hydro |
+| Hydro maximum temperature | `55` °C | Indoor VRF units stay at 16–30°C |
 
 ## Entities
 
 For each indoor unit:
 
-- `climate` — control and state, with `error_code`, `error_code_hex`, `has_fault`, `fault_description`
+- `climate` — control and state, with `error_code`, `error_code_hex`, `has_fault`, `fault_description`, `fault_meaning`, `fault_cause`, `fault_action`, `fault_fix`, and `unit_type`
 - `binary_sensor` (`problem`) — fault present
 - `sensor` — raw fault code and mapped description (`diagnostic`)
 
@@ -103,7 +113,7 @@ For the gateway:
 - `binary_sensor` (`connectivity`)
 - `button` — 立即刷新状态 / 重新扫描设备
 
-Unread fault values stay unknown. A numeric `0x00` is normal. Any non-zero code is a fault.
+Unread fault values stay unknown. A numeric `0x00` is normal. Any non-zero code is a fault. Built-in `0xFF` means the ZhongHong gateway has had no data exchange with that unit for more than 15 minutes. Raw Byte.11 values are never guessed into Toshiba letter codes.
 
 ## Scheme B: Sections dashboard
 
@@ -124,8 +134,13 @@ When **Enable VRF panel** is on, Home Assistant shows **东芝空调管理** in 
 
 The panel provides:
 
-- Batch on/off and batch cool 25°C
-- Indoor-unit status matrix with checkboxes
+- Home Assistant device / entity names, with the area as a second line
+- Hydro / floor-heating badges, stored mode while off (`关机（制热）`), and a per-unit type switch
+- Batch on/off and batch cool 25°C; batch cool skips hydro units unless they are explicitly selected
+- Fault column with ASCII codes, mapped descriptions, and `0xFF` communication loss
+- Clickable fault drawer with meaning, causes, self-check steps, and repair boundary
+- Searchable Toshiba fault catalog filtered by 地暖水模块 / VRF 多联机 / 中央控制
+- One-shot **查询东芝故障码** (`0x50 0x04`) that leaves periodic polling off
 - Fault and reconnect timeline
 - Raw HEX frame viewer with Byte.11 highlighted
 - Inline editor that saves custom fault mappings into the config entry options
@@ -140,7 +155,7 @@ Recommended procedure:
 2. Download diagnostics, or open the Scheme C panel and inspect the highlighted Byte.11 value.
 3. Read the code shown on the Toshiba unit (for example `P01`, `E04`, or a service code).
 4. Save a mapping such as `0x1A=排水泵异常` in Options or the panel editor.
-5. Leave the experimental `0x50 0x04` query off unless you have confirmed that your B17 firmware returns ASCII fault records.
+5. Leave periodic experimental `0x50 0x04` polling off unless you have confirmed that your B17 firmware returns ASCII fault records. Use the panel **查询东芝故障码** button for a single probe. If the gateway does not answer, the panel reports that the firmware may not support `0x50 0x04`.
 
 ## Protocol reliability fixes in 2.0.0
 

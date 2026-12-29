@@ -66,6 +66,7 @@ class ZhongHongGateway:
         self._next_retry_at = 0.0
         self._needs_resync = False
         self._ascii_faults: dict[tuple[int, int], str] = {}
+        self._ascii_fault_replies = 0
         self._online_callbacks: list[Callable] = []
         self._event_callbacks: list[Callable] = []
 
@@ -392,10 +393,26 @@ class ZhongHongGateway:
                 error_code=current,
             )
 
+    def ascii_fault_reply_count(self) -> int:
+        """Return how many 0x50/0x04 replies have been handled."""
+        with self._lock:
+            return self._ascii_fault_replies
+
+    def wait_for_ascii_fault_reply(self, before: int, timeout: float = 3.0) -> bool:
+        """Wait until a 0x50/0x04 reply arrives, or return False on timeout."""
+        deadline = self._monotonic() + timeout
+        while self._monotonic() < deadline:
+            if self.ascii_fault_reply_count() > before:
+                return True
+            self._sleep(0.05)
+        return self.ascii_fault_reply_count() > before
+
     def _handle_ascii_faults(self, ac_data: protocol.AcData) -> None:
+        handled = False
         for payload in ac_data:
             if not isinstance(payload, protocol.AcAsciiFault):
                 continue
+            handled = True
             key = (payload.addr_out, payload.addr_in)
             code = payload.ascii_code or None
             self._ascii_faults[key] = code or ""
@@ -410,6 +427,9 @@ class ZhongHongGateway:
                     addr_in=payload.addr_in,
                     ascii_fault=code,
                 )
+        if handled:
+            with self._lock:
+                self._ascii_fault_replies += 1
 
     def start_listen(self) -> bool:
         if self._listening:
@@ -507,9 +527,13 @@ class ZhongHongGateway:
         request_data.add(protocol.AcAddr(0xFF, 0xFF))
         return self.send(request_data)
 
-    def query_ascii_faults(self) -> bool:
-        """Send experimental GW 50 04 FF FF FF CS. Safe to ignore on failure."""
-        if not self.enable_ascii_fault_query:
+    def query_ascii_faults(self, *, force: bool = False) -> bool:
+        """Send experimental GW 50 04 FF FF FF CS. Safe to ignore on failure.
+
+        Periodic polling stays gated by enable_ascii_fault_query. A one-shot
+        panel query can pass force=True without enabling the periodic probe.
+        """
+        if not force and not self.enable_ascii_fault_query:
             return False
         request_data = protocol.AcData()
         request_data.header = protocol.Header(

@@ -25,7 +25,7 @@ from .climate_maps import (
 )
 from .const import DOMAIN, SIGNAL_UNITS_CHANGED
 from .entity import ZhongHongUnitEntity
-from .faults import format_error_code_hex, has_fault, resolve_fault_description
+from .faults import format_error_code_hex, has_fault
 from .runtime import ZhongHongRuntime
 
 _LOGGER = logging.getLogger(__name__)
@@ -145,24 +145,32 @@ class ZhongHongClimate(ZhongHongUnitEntity, ClimateEntity):
 
     @property
     def min_temp(self) -> float:
-        value = self._device.min_temp
-        return 16.0 if value is None else float(value)
+        low, _high = self.runtime.unit_temp_range(self._device)
+        return low
 
     @property
     def max_temp(self) -> float:
-        value = self._device.max_temp
-        return 30.0 if value is None else float(value)
+        _low, high = self.runtime.unit_temp_range(self._device)
+        return high
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         error_code = self._device.error_code
+        details = self.runtime.unit_fault_details(self._device)
+        min_temp, max_temp = self.runtime.unit_temp_range(self._device)
         return {
             "error_code": error_code,
             "error_code_hex": format_error_code_hex(error_code),
             "has_fault": has_fault(error_code),
-            "fault_description": resolve_fault_description(
-                error_code, self.runtime.fault_mapping, self._device.ascii_fault
-            ),
+            "fault_description": details["fault_description"],
+            "fault_meaning": details["fault_meaning"],
+            "fault_cause": details["fault_cause"],
+            "fault_action": details["fault_action"],
+            "fault_fix": details["fault_fix"],
+            "ascii_fault": self._device.ascii_fault,
+            "unit_type": self.runtime.resolved_unit_kind(self._device),
+            "min_temp": min_temp,
+            "max_temp": max_temp,
             "addr_out": self._device.addr_out,
             "addr_in": self._device.addr_in,
         }

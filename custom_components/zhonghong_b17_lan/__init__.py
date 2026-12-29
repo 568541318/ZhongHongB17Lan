@@ -49,6 +49,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     runtime.gateway_device_id = gateway.id
 
     hass.data[DOMAIN][entry.entry_id] = runtime
+    runtime.async_start_registry_listeners()
     async_register_websocket_api(hass)
 
     try:

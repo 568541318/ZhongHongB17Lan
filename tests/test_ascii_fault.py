@@ -36,3 +36,4 @@ def test_ascii_query_header_matches_protocol() -> None:
     assert header.payload_length == 10 * 0xFF
     gateway = ZhongHongGateway("127.0.0.1", 9999, 1, enable_ascii_fault_query=False)
     assert gateway.query_ascii_faults() is False
+    assert gateway.enable_ascii_fault_query is False

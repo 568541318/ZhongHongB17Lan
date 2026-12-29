@@ -14,6 +14,9 @@ def test_fault_mapping_only_change_does_not_reload() -> None:
     }
     new = dict(old)
     new["fault_mapping"] = "0x1A=排水泵异常"
+    new["unit_types"] = {"01-02": "hydro"}
+    new["hydro_min_temp"] = 20
+    new["hydro_max_temp"] = 55
     assert options_require_reload(old, new) is False
 
 

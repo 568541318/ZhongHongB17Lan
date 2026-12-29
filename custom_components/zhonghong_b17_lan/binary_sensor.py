@@ -78,3 +78,16 @@ class ZhongHongUnitFaultBinarySensor(ZhongHongUnitEntity, BinarySensorEntity):
         if error_code is None:
             return None
         return int(error_code) != 0
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        details = self.runtime.unit_fault_details(self._device)
+        return {
+            "error_code": self._device.error_code,
+            "fault_description": details["fault_description"],
+            "fault_meaning": details["fault_meaning"],
+            "fault_cause": details["fault_cause"],
+            "fault_action": details["fault_action"],
+            "fault_fix": details["fault_fix"],
+            "ascii_fault": self._device.ascii_fault,
+        }

@@ -29,23 +29,30 @@
     "step": {
       "init": {
         "title": "ZhongHong B17 options",
-        "description": "Polling is a fallback alongside local push. Set the interval to 0 to disable polling.",
+        "description": "Polling is a fallback alongside local push. Set the interval to 0 to disable polling. Mark floor-heating hydro modules per unit, or leave them on auto so a target above 30°C is treated as hydro.",
         "data": {
           "scan_interval": "Polling interval (seconds)",
           "enable_ascii_fault_query": "Experimental 0x50/0x04 ASCII fault query",
           "fault_mapping": "Custom Toshiba fault code mapping",
-          "enable_panel": "Enable VRF management sidebar panel"
+          "enable_panel": "Enable VRF management sidebar panel",
+          "hydro_min_temp": "Hydro module minimum temperature (°C)",
+          "hydro_max_temp": "Hydro module maximum temperature (°C)",
+          "unit_types": "Per-unit device types"
         },
         "data_description": {
           "scan_interval": "Default 60 seconds. Use 0 to disable fallback polling.",
-          "enable_ascii_fault_query": "Optional experimental query. Leave off unless the gateway firmware supports 0x50 0x04.",
-          "fault_mapping": "JSON or lines such as 0x1A=Drain pump fault. Confirm codes on the indoor/outdoor unit display.",
-          "enable_panel": "Register the 东芝空调管理 sidebar panel."
+          "enable_ascii_fault_query": "Optional experimental query. Leave off unless the gateway firmware supports 0x50 0x04. The panel can still send a one-shot query.",
+          "fault_mapping": "JSON or lines such as 0x1A=Drain pump fault. Confirm codes on the indoor/outdoor unit display. Labels that contain a Toshiba letter code such as A01 are enriched from the built-in knowledge base.",
+          "enable_panel": "Register the 东芝空调管理 sidebar panel.",
+          "hydro_min_temp": "Default 20°C. Used by units resolved as hydro / floor heating.",
+          "hydro_max_temp": "Default 55°C. Indoor VRF units stay at 16–30°C.",
+          "unit_types": "Used when units are not loaded yet. Lines such as 01-02=hydro. Values: auto, indoor, hydro."
         }
       }
     },
     "error": {
-      "invalid_fault_mapping": "Could not parse the fault mapping. Use JSON or lines like 0x1A=Drain pump fault."
+      "invalid_fault_mapping": "Could not parse the fault mapping. Use JSON or lines like 0x1A=Drain pump fault.",
+      "invalid_hydro_temp_range": "Hydro maximum temperature must be greater than or equal to the minimum."
     }
   },
   "entity": {
