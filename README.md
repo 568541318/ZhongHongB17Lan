@@ -3,11 +3,11 @@
 Home Assistant custom integration for **Toshiba VRF central air conditioning** controlled through a **ZhongHong B17 LAN gateway**.
 
 - Domain: `zhonghong_b17_lan`
-- Version: `2.1.0`
+- Version: `2.1.1`
 - Minimum Home Assistant: **2026.11.0**
 - Target runtime: Home Assistant OS 18.4, Core 2026.12.3
 
-v2.1.0 is a HACS-compatible upgrade from v2.0.0. Entity unique IDs and device identifiers stay the same. The management panel now follows Home Assistant device names and areas, treats floor-heating hydro modules separately from VRF indoor units, and explains Toshiba letter fault codes with a split knowledge base.
+v2.1.1 is a HACS-compatible upgrade from v2.1.0 and v2.0.0. Entity unique IDs and device identifiers stay the same. The management panel now follows Home Assistant device names and areas, treats floor-heating hydro modules separately from VRF indoor units, explains Toshiba letter fault codes with a split knowledge base, and keeps the indoor-unit table inside the left card on desktop and mobile.
 
 ## Features
 
@@ -52,9 +52,9 @@ config/
 
 Restart Home Assistant, then add the integration from the UI.
 
-## Upgrade from v2.0.0
+## Upgrade from v2.0.0 / v2.1.0
 
-HACS can update v2.0.0 to v2.1.0 in place. Restart Home Assistant after the update. Existing unique IDs, device identifiers, dashboards, and automations keep working. New options use defaults: unit type `auto`, hydro range `20–55°C`, and periodic `0x50 0x04` polling remains off.
+HACS can update v2.0.0 or v2.1.0 to v2.1.1 in place. Restart Home Assistant after the update. Existing unique IDs, device identifiers, dashboards, and automations keep working. New options use defaults: unit type `auto`, hydro range `20–55°C`, and periodic `0x50 0x04` polling remains off.
 
 ## v1.0.0 YAML → v2.0.0 UI migration
 

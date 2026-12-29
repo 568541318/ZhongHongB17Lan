@@ -21,4 +21,4 @@ def test_versioned_panel_url_matches_manifest() -> None:
     url = versioned_panel_js_url()
     assert url == f"{PANEL_JS_PATH}?v={version}"
     assert url.endswith(f"?v={version}")
-    assert versioned_panel_js_url("2.1.0") == f"{PANEL_JS_PATH}?v=2.1.0"
+    assert versioned_panel_js_url("2.1.1") == f"{PANEL_JS_PATH}?v=2.1.1"

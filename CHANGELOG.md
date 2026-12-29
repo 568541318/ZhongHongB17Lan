@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1] - 2026-12-29
+
+### Fixed
+
+- Management panel layout no longer lets the indoor-unit table overflow the left card into the fault-catalog column. Grid tracks use `minmax(0, …)`, cards contain overflow, the status table scrolls inside `.table-wrap` on narrow screens, and the per-unit type `<select>` stays compact beside the power button.
+- Panel JS cache-busting URL now follows `?v=2.1.1`.
+
 ## [2.1.0] - 2026-12-29
 
 ### Added
