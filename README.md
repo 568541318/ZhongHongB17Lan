@@ -134,16 +134,16 @@ When **Enable VRF panel** is on, Home Assistant shows **东芝空调管理** in 
 
 The panel provides:
 
-- Home Assistant device / entity names, with the area as a second line
-- Hydro / floor-heating badges, stored mode while off (`关机（制热）`), and a per-unit type switch
+- Home Assistant device / entity names, with area and address on a second line
+- KPI strip for running, faulted, and hydro units
+- Hydro / floor-heating badges, semantic run-state pills, and a **配置设备类型** mode for the per-unit type switch
+- Separated daily HVAC actions and diagnostic actions, plus a selection batch bar
 - Batch on/off and batch cool 25°C; batch cool skips hydro units unless they are explicitly selected
-- Fault column with ASCII codes, mapped descriptions, and `0xFF` communication loss
+- Fault pills with ASCII codes, mapped descriptions, and `0xFF` communication loss
 - Clickable fault drawer with meaning, causes, self-check steps, and repair boundary
 - Searchable Toshiba fault catalog filtered by 地暖水模块 / VRF 多联机 / 中央控制
-- One-shot **查询东芝故障码** (`0x50 0x04`) that leaves periodic polling off
-- Fault and reconnect timeline
-- Raw HEX frame viewer with Byte.11 highlighted
-- Inline editor that saves custom fault mappings into the config entry options
+- One-shot **查故障码** (`0x50 0x04`) that leaves periodic polling off
+- Collapsible connection history and raw HEX / mapping editor
 
 ## Real-device Toshiba fault-code verification
 

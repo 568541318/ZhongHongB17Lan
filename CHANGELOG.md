@@ -4,8 +4,14 @@
 
 ### Fixed
 
-- Management panel layout no longer lets the indoor-unit table overflow the left card into the fault-catalog column. Grid tracks use `minmax(0, …)`, cards contain overflow, the status table scrolls inside `.table-wrap` on narrow screens, and the per-unit type `<select>` stays compact beside the power button.
+- Management panel layout no longer lets the indoor-unit table overflow the left card into the fault-catalog column. Grid tracks use `minmax(0, …)`, cards contain overflow, and the status table stays inside the left card on desktop, tablet, and phone widths.
 - Panel JS cache-busting URL now follows `?v=2.1.1`.
+
+### Changed
+
+- Redesigned the management panel for daily use: KPI strip, separated HVAC / diagnostic toolbars, contextual selection batch bar, dismissible ASCII notice, combined room/status columns, and a type-config mode that hides the per-unit type dropdown until needed.
+- Fault lookup uses divider lists with expandable cause/fix details. Connection history and raw HEX / mapping editor are collapsible so the dashboard fits a 1280×800 viewport.
+- Light and dark themes follow Home Assistant CSS variables, with visible focus rings and larger mobile touch targets.
 
 ## [2.1.0] - 2026-12-29
 

@@ -39,6 +39,8 @@ const TYPE_LABELS = {
   hydro: "地暖水模块",
 };
 
+const LETTER_CODE_RE = /\b([A-Za-z][0-9]{2})\b/;
+
 function asciiFaultActive(value) {
   const text = String(value ?? "")
     .replaceAll("\0", "")
@@ -53,6 +55,22 @@ function escapeHtml(value) {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
+}
+
+function extractLetterCode(unit) {
+  const candidates = [
+    asciiFaultActive(unit?.ascii_fault) ? unit.ascii_fault : "",
+    unit?.fault_code_ascii || "",
+    unit?.fault_meaning || "",
+    unit?.fault_description || "",
+  ];
+  for (const raw of candidates) {
+    const match = String(raw).toUpperCase().match(LETTER_CODE_RE);
+    if (match) {
+      return match[1].toUpperCase();
+    }
+  }
+  return "";
 }
 
 class ZhonghongVrfPanel extends HTMLElement {
@@ -74,6 +92,11 @@ class ZhonghongVrfPanel extends HTMLElement {
     this._faultFamily = "all";
     this._mapCodeDraft = "";
     this._mapLabelDraft = "";
+    this._typeConfigMode = false;
+    this._expandedFault = "";
+    this._highlightFault = "";
+    this._connOpen = true;
+    this._hexOpen = false;
   }
 
   set hass(hass) {
@@ -225,6 +248,33 @@ class ZhonghongVrfPanel extends HTMLElement {
     return "关机";
   }
 
+  _statusMeta(unit) {
+    if (unit.is_on == null) {
+      return { cls: "unknown", label: "未知" };
+    }
+    if (!unit.is_on) {
+      const modeName = MODE_LABELS[unit.mode] || "";
+      return { cls: "off", label: modeName ? `关机 · ${modeName}` : "关机" };
+    }
+    const mode = unit.mode;
+    if (mode === "COOL") {
+      return { cls: "cool", label: "制冷" };
+    }
+    if (mode === "HEAT") {
+      return { cls: "heat", label: "制热" };
+    }
+    if (mode === "DRY") {
+      return { cls: "dry", label: "除湿" };
+    }
+    if (mode === "FAN_ONLY") {
+      return { cls: "fan", label: "送风" };
+    }
+    if (mode === "AUTO") {
+      return { cls: "auto", label: "自动" };
+    }
+    return { cls: "on", label: MODE_LABELS[mode] || "运行" };
+  }
+
   _faultText(unit) {
     const asciiActive = asciiFaultActive(unit.ascii_fault);
     if (unit.error_code == null && !asciiActive) {
@@ -251,6 +301,19 @@ class ZhonghongVrfPanel extends HTMLElement {
       parts.push("故障");
     }
     return parts.join(" ") || "未知";
+  }
+
+  _faultPill(unit) {
+    const asciiActive = asciiFaultActive(unit.ascii_fault);
+    const fault = unit.has_fault || asciiActive;
+    if (unit.error_code == null && !asciiActive) {
+      return { cls: "unknown", label: "未知", title: "尚未读取到故障码" };
+    }
+    if (!fault && unit.error_code === 0) {
+      return { cls: "ok", label: "正常", title: "0x00 正常" };
+    }
+    const code = extractLetterCode(unit) || unit.error_code_hex || unit.ascii_fault || "故障";
+    return { cls: "bad", label: code, title: this._faultText(unit) };
   }
 
   _filteredCatalog() {
@@ -286,6 +349,22 @@ class ZhonghongVrfPanel extends HTMLElement {
     }
   }
 
+  _scrollHighlightIntoView() {
+    const item = this.shadowRoot?.querySelector(".catalog-item.highlight");
+    if (item) {
+      item.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+
+  _kpi(units) {
+    const running = units.filter((unit) => unit.is_on).length;
+    const faults = units.filter(
+      (unit) => unit.has_fault || asciiFaultActive(unit.ascii_fault)
+    ).length;
+    const hydro = units.filter((unit) => unit.is_hydro).length;
+    return { running, faults, hydro, total: units.length };
+  }
+
   _renderDrawer() {
     const unit = this._drawerKey ? this._unitByKey(this._drawerKey) : null;
     if (!unit) {
@@ -302,7 +381,7 @@ class ZhonghongVrfPanel extends HTMLElement {
             <div class="muted">${escapeHtml(unit.address)} · ${escapeHtml(this._displayName(unit))}</div>
             <h2>${escapeHtml(this._faultText(unit))}</h2>
           </div>
-          <button data-act="close_drawer">关闭</button>
+          <button class="ghost" data-act="close_drawer">关闭</button>
         </div>
         <div class="drawer-block">
           <div class="muted">含义</div>
@@ -337,6 +416,8 @@ class ZhonghongVrfPanel extends HTMLElement {
     const mapCode = root.getElementById("map-code");
     const mapLabel = root.getElementById("map-label");
     const mapAll = root.getElementById("map-all");
+    const conn = root.getElementById("conn-details");
+    const hex = root.getElementById("hex-details");
     if (search) {
       this._faultQuery = search.value;
     }
@@ -349,6 +430,12 @@ class ZhonghongVrfPanel extends HTMLElement {
     if (mapAll) {
       this._mappingDraft = mapAll.value;
     }
+    if (conn) {
+      this._connOpen = conn.open;
+    }
+    if (hex) {
+      this._hexOpen = hex.open;
+    }
     const active = root.activeElement;
     if (!active) {
       return null;
@@ -358,6 +445,7 @@ class ZhonghongVrfPanel extends HTMLElement {
       key: active.dataset?.key || "",
       out: active.dataset?.out || "",
       in: active.dataset?.in || "",
+      act: active.dataset?.act || "",
       tag: active.tagName,
       start: typeof active.selectionStart === "number" ? active.selectionStart : null,
       end: typeof active.selectionEnd === "number" ? active.selectionEnd : null,
@@ -388,12 +476,14 @@ class ZhonghongVrfPanel extends HTMLElement {
     let active = null;
     if (state.id) {
       active = root.getElementById(state.id);
-    } else if (state.key) {
+    } else if (state.key && state.tag === "INPUT") {
       active = root.querySelector(`input.unit-select[data-key="${CSS.escape(state.key)}"]`);
     } else if (state.out && state.in) {
       active = root.querySelector(
         `${state.tag === "SELECT" ? "select" : "button"}[data-out="${CSS.escape(state.out)}"][data-in="${CSS.escape(state.in)}"]`
       );
+    } else if (state.act) {
+      active = root.querySelector(`[data-act="${CSS.escape(state.act)}"]`);
     }
     if (!active) {
       return;
@@ -402,6 +492,352 @@ class ZhonghongVrfPanel extends HTMLElement {
     if (state.start != null && typeof active.setSelectionRange === "function") {
       active.setSelectionRange(state.start, state.end ?? state.start);
     }
+  }
+
+  _styles() {
+    return `
+      :host {
+        --zh-bg: var(--primary-background-color, #f3f5f8);
+        --zh-card: var(--card-background-color, #ffffff);
+        --zh-soft: var(--secondary-background-color, #eef2f6);
+        --zh-text: var(--primary-text-color, #1c2833);
+        --zh-muted: var(--secondary-text-color, #5d6d7e);
+        --zh-line: var(--divider-color, rgba(28, 40, 51, 0.10));
+        --zh-primary: var(--primary-color, #039be5);
+        --zh-error: var(--error-color, #db4437);
+        --zh-ok: #2f9e44;
+        --zh-heat: #e67700;
+        --zh-cool: #1c7ed6;
+        --zh-dry: #0c8599;
+        --zh-fan: #0b7285;
+        --zh-radius: 14px;
+        --zh-radius-sm: 8px;
+        --zh-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 28px rgba(15, 23, 42, 0.04);
+        display: block;
+        min-height: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
+        background: var(--zh-bg);
+        color: var(--zh-text);
+        font-family: var(--paper-font-body1_-_font-family, "Segoe UI", "PingFang SC", sans-serif);
+        color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :host {
+          --zh-bg: var(--primary-background-color, #111418);
+          --zh-card: var(--card-background-color, #1c2128);
+          --zh-soft: var(--secondary-background-color, #262c34);
+          --zh-text: var(--primary-text-color, #e8edf2);
+          --zh-muted: var(--secondary-text-color, #9aa7b5);
+          --zh-line: var(--divider-color, rgba(232, 237, 242, 0.12));
+          --zh-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 12px 28px rgba(0, 0, 0, 0.22);
+        }
+      }
+      * { box-sizing: border-box; }
+      .wrap { padding: 12px 16px 16px; max-width: 100%; }
+      .header {
+        display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-start;
+        justify-content: space-between; margin-bottom: 10px;
+      }
+      h1 { font-size: 22px; margin: 0 0 6px; font-weight: 680; letter-spacing: 0.01em; }
+      .status-pill {
+        display: inline-flex; align-items: center; gap: 8px;
+        padding: 4px 10px; border-radius: 999px;
+        background: var(--zh-soft); color: var(--zh-muted); font-size: 13px;
+        border: 1px solid var(--zh-line);
+      }
+      .kpi {
+        display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;
+      }
+      .kpi span {
+        display: inline-flex; align-items: center; gap: 6px;
+        padding: 4px 10px; border-radius: 999px; font-size: 12px;
+        background: var(--zh-card); border: 1px solid var(--zh-line);
+        color: var(--zh-muted); font-variant-numeric: tabular-nums;
+      }
+      .kpi strong { color: var(--zh-text); font-weight: 700; }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: #9aa5b1; flex: 0 0 auto; }
+      .dot.on { background: var(--zh-ok); }
+      .dot.off { background: var(--zh-error); }
+      .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+      .cluster {
+        display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+        padding: 6px; border-radius: 12px; background: var(--zh-card);
+        border: 1px solid var(--zh-line);
+      }
+      .cluster.diag { background: transparent; }
+      button, .btn {
+        border: 1px solid var(--zh-line);
+        background: var(--zh-card);
+        color: var(--zh-text);
+        border-radius: var(--zh-radius-sm);
+        padding: 8px 12px; cursor: pointer; font-size: 13px;
+        transition: background 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+      }
+      button:hover { border-color: color-mix(in srgb, var(--zh-primary) 35%, var(--zh-line)); }
+      button:disabled { opacity: 0.55; cursor: default; }
+      button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
+        outline: 2px solid var(--zh-primary); outline-offset: 2px;
+      }
+      .soft {
+        background: color-mix(in srgb, var(--zh-primary) 10%, var(--zh-card));
+        border-color: color-mix(in srgb, var(--zh-primary) 22%, var(--zh-line));
+        color: var(--zh-text);
+      }
+      .soft-warn {
+        background: color-mix(in srgb, var(--zh-heat) 12%, var(--zh-card));
+        border-color: color-mix(in srgb, var(--zh-heat) 28%, var(--zh-line));
+      }
+      .ghost {
+        background: transparent; color: var(--zh-muted); border-color: transparent;
+      }
+      .ghost:hover { background: var(--zh-soft); color: var(--zh-text); }
+      .grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.7fr) minmax(0, 0.9fr);
+        gap: 16px;
+        align-items: start;
+      }
+      .grid > * { min-width: 0; }
+      .side { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+      .card {
+        background: var(--zh-card);
+        border-radius: var(--zh-radius);
+        box-shadow: var(--zh-shadow);
+        border: 1px solid var(--zh-line);
+        padding: 14px;
+        min-width: 0;
+        overflow: hidden;
+      }
+      .card-head {
+        display: flex; justify-content: space-between; align-items: center;
+        gap: 10px; margin-bottom: 12px;
+      }
+      .card h2 { margin: 0; font-size: 16px; font-weight: 680; }
+      .table-wrap { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+      table { width: 100%; border-collapse: collapse; font-size: 13px; }
+      th, td {
+        padding: 10px 8px;
+        border-bottom: 1px solid var(--zh-line);
+        text-align: left;
+        vertical-align: middle;
+      }
+      tbody tr { height: 52px; transition: background 150ms ease; }
+      input[type="checkbox"] { accent-color: var(--zh-primary); width: 16px; height: 16px; }
+      tbody tr:hover { background: color-mix(in srgb, var(--zh-primary) 6%, transparent); }
+      tbody tr.running { background: color-mix(in srgb, var(--zh-primary) 4%, transparent); }
+      tbody tr.fault-row { background: color-mix(in srgb, var(--zh-error) 8%, transparent); }
+      th { color: var(--zh-muted); font-weight: 650; white-space: nowrap; font-size: 12px; }
+      .col-check { width: 32px; padding-left: 2px; padding-right: 4px; }
+      .col-room { min-width: 120px; }
+      .col-status, .col-temps, .col-fan, .col-fault, .col-ops { white-space: nowrap; }
+      .room-name { display: block; font-weight: 700; }
+      .room-meta {
+        display: block; margin-top: 2px; font-size: 12px; color: var(--zh-muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .badge {
+        display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 999px;
+        background: color-mix(in srgb, var(--zh-heat) 14%, var(--zh-card));
+        color: var(--zh-heat); font-size: 12px; font-weight: 650;
+      }
+      .status-pill-row, .fault-pill, .power-btn {
+        display: inline-flex; align-items: center; gap: 6px;
+        border-radius: 999px; font-size: 12px; font-weight: 650;
+      }
+      .status-pill-row { padding: 4px 10px; background: var(--zh-soft); color: var(--zh-muted); }
+      .status-pill-row.cool { background: color-mix(in srgb, var(--zh-cool) 14%, var(--zh-card)); color: var(--zh-cool); }
+      .status-pill-row.heat { background: color-mix(in srgb, var(--zh-heat) 14%, var(--zh-card)); color: var(--zh-heat); }
+      .status-pill-row.dry { background: color-mix(in srgb, var(--zh-dry) 14%, var(--zh-card)); color: var(--zh-dry); }
+      .status-pill-row.fan, .status-pill-row.auto, .status-pill-row.on {
+        background: color-mix(in srgb, var(--zh-fan) 14%, var(--zh-card)); color: var(--zh-fan);
+      }
+      .temps { font-variant-numeric: tabular-nums; line-height: 1.25; }
+      .temps .target { display: block; font-weight: 750; font-size: 14px; }
+      .temps .room { display: block; color: var(--zh-muted); font-size: 12px; }
+      .fault-pill {
+        border: 0; cursor: pointer; padding: 4px 10px; min-height: 28px;
+      }
+      .fault-pill.ok {
+        background: color-mix(in srgb, var(--zh-ok) 14%, var(--zh-card));
+        color: var(--zh-ok);
+      }
+      .fault-pill.unknown { background: var(--zh-soft); color: var(--zh-muted); }
+      .fault-pill.bad {
+        background: color-mix(in srgb, var(--zh-error) 16%, var(--zh-card));
+        color: var(--zh-error); font-weight: 750;
+      }
+      .ops-row { display: inline-flex; align-items: center; gap: 8px; }
+      .power-btn {
+        min-height: 36px; min-width: 68px; justify-content: center;
+        padding: 0 14px; border-radius: 999px;
+      }
+      .power-btn.off {
+        background: var(--zh-soft); color: var(--zh-text);
+        border-color: color-mix(in srgb, var(--zh-text) 16%, var(--zh-line));
+      }
+      .power-btn.on {
+        background: color-mix(in srgb, var(--zh-primary) 16%, var(--zh-card));
+        color: var(--zh-primary);
+        border-color: color-mix(in srgb, var(--zh-primary) 30%, var(--zh-line));
+      }
+      .batch-bar {
+        display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+        margin: 0 0 12px; padding: 8px 10px; border-radius: 10px;
+        background: color-mix(in srgb, var(--zh-primary) 8%, var(--zh-card));
+        border: 1px solid color-mix(in srgb, var(--zh-primary) 18%, var(--zh-line));
+      }
+      .batch-bar .count { font-weight: 700; font-variant-numeric: tabular-nums; margin-right: 4px; }
+      .ok { color: var(--zh-ok); }
+      .bad { color: var(--zh-error); font-weight: 650; }
+      .muted { color: var(--zh-muted); }
+      .search-wrap { position: relative; }
+      .search-wrap input { padding-right: 36px; }
+      .search-clear {
+        position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+        width: 28px; height: 28px; padding: 0; border: 0; background: transparent;
+        color: var(--zh-muted); border-radius: 999px;
+      }
+      .timeline { display: flex; flex-direction: column; gap: 8px; max-height: 112px; overflow: auto; }
+      .event { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; align-items: start; }
+      .event > div { min-width: 0; overflow-wrap: anywhere; }
+      .tag {
+        font-size: 12px; padding: 2px 8px; border-radius: 999px;
+        background: var(--zh-soft); white-space: nowrap;
+      }
+      .hex {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        background: var(--zh-soft); border-radius: 8px; padding: 10px; line-height: 1.8;
+        word-break: break-all; overflow-x: auto; max-width: 100%;
+        font-variant-numeric: tabular-nums;
+      }
+      .hex-byte { padding: 1px 3px; border-radius: 4px; }
+      .hex-byte.fault { background: color-mix(in srgb, var(--zh-error) 18%, var(--zh-card)); color: var(--zh-error); font-weight: 700; }
+      .map-row { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+      .map-row input[type="text"] { min-width: 0; flex: 1 1 auto; width: auto; }
+      .map-row #map-code { flex: 0 0 90px; max-width: 90px; }
+      .map-row button { white-space: nowrap; flex: 0 0 auto; }
+      input[type="text"], textarea, select {
+        width: 100%;
+        border: 1px solid var(--zh-line);
+        background: var(--zh-card);
+        color: var(--zh-text);
+        border-radius: var(--zh-radius-sm); padding: 8px 10px;
+      }
+      select.type-select {
+        width: auto; min-width: 88px; max-width: 118px;
+        padding: 6px 8px; font-size: 12px; flex: 0 0 auto;
+      }
+      textarea { min-height: 72px; resize: vertical; }
+      .banner {
+        display: flex; align-items: flex-start; gap: 10px;
+        margin-bottom: 10px; padding: 8px 12px; border-radius: 10px;
+        border: 1px solid var(--zh-line); background: var(--zh-card);
+      }
+      .banner.info {
+        background: color-mix(in srgb, var(--zh-primary) 8%, var(--zh-card));
+        border-color: color-mix(in srgb, var(--zh-primary) 20%, var(--zh-line));
+      }
+      .banner.error {
+        background: color-mix(in srgb, var(--zh-error) 8%, var(--zh-card));
+        border-color: color-mix(in srgb, var(--zh-error) 22%, var(--zh-line));
+        color: var(--zh-error);
+      }
+      .banner .icon {
+        width: 18px; height: 18px; border-radius: 999px; flex: 0 0 auto;
+        display: inline-flex; align-items: center; justify-content: center;
+        font-size: 12px; font-weight: 800; margin-top: 1px;
+        background: color-mix(in srgb, var(--zh-primary) 16%, var(--zh-card));
+        color: var(--zh-primary);
+      }
+      .banner.error .icon {
+        background: color-mix(in srgb, var(--zh-error) 16%, var(--zh-card));
+        color: var(--zh-error);
+      }
+      .banner .text { flex: 1 1 auto; min-width: 0; font-size: 13px; line-height: 1.45; }
+      .banner button { white-space: nowrap; flex: 0 0 auto; }
+      .hint { margin-top: 10px; font-size: 12px; color: var(--zh-muted); overflow-wrap: anywhere; }
+      .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+      .chip { border-radius: 999px; padding: 4px 10px; font-size: 12px; }
+      .chip.active {
+        background: color-mix(in srgb, var(--zh-primary) 16%, var(--zh-card));
+        color: var(--zh-primary);
+        border-color: color-mix(in srgb, var(--zh-primary) 28%, var(--zh-line));
+      }
+      .catalog {
+        max-height: 168px; overflow: auto; display: flex; flex-direction: column;
+        border-top: 1px solid var(--zh-line);
+        scrollbar-width: thin;
+      }
+      .catalog-item { border-bottom: 1px solid var(--zh-line); }
+      .catalog-item.highlight {
+        background: color-mix(in srgb, var(--zh-primary) 10%, transparent);
+      }
+      .catalog-item > button {
+        width: 100%; text-align: left; border: 0; background: transparent;
+        border-radius: 0; padding: 10px 4px;
+      }
+      .catalog-detail {
+        padding: 0 4px 10px; color: var(--zh-muted); font-size: 12px; line-height: 1.5;
+      }
+      .catalog-detail strong { color: var(--zh-text); }
+      details.fold {
+        border: 1px solid var(--zh-line); border-radius: var(--zh-radius);
+        background: var(--zh-card); box-shadow: var(--zh-shadow); overflow: hidden;
+      }
+      details.fold > summary {
+        list-style: none; cursor: pointer; padding: 12px 14px;
+        font-weight: 680; display: flex; justify-content: space-between; gap: 8px;
+      }
+      details.fold > summary::-webkit-details-marker { display: none; }
+      details.fold > summary::after { content: "展开"; color: var(--zh-muted); font-weight: 500; font-size: 12px; }
+      details.fold[open] > summary::after { content: "收起"; }
+      details.fold .fold-body { padding: 0 16px 16px; }
+      .drawer {
+        border: 1px solid var(--zh-line); border-radius: var(--zh-radius); padding: 14px;
+        background: var(--zh-card); min-width: 0; overflow: hidden;
+      }
+      .drawer-head { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
+      .drawer-block { margin-top: 10px; }
+      .drawer-note {
+        margin-top: 12px; padding: 10px; border-radius: 8px;
+        background: color-mix(in srgb, var(--zh-heat) 12%, var(--zh-card));
+        color: var(--zh-heat); font-size: 13px;
+      }
+      .num { font-variant-numeric: tabular-nums; }
+      @media (max-width: 1100px) {
+        .grid { grid-template-columns: minmax(0, 1fr); }
+      }
+      @media (max-width: 720px) {
+        .wrap { padding: 12px 12px 20px; }
+        .card, details.fold > summary, details.fold .fold-body { padding-left: 12px; padding-right: 12px; }
+        .card { padding: 12px; }
+        h1 { font-size: 18px; }
+        .table-wrap { overflow: visible; }
+        table, thead, tbody, tr, th, td { display: block; width: 100%; }
+        thead { display: none; }
+        tbody { display: flex; flex-direction: column; gap: 10px; }
+        tbody tr {
+          height: auto; border: 1px solid var(--zh-line); border-radius: 12px;
+          padding: 10px; 
+        }
+        td {
+          display: flex; justify-content: space-between; align-items: center;
+          gap: 10px; padding: 8px 0; border-bottom: 0; white-space: normal;
+        }
+        td.col-check { width: auto; padding: 0 0 4px; justify-content: flex-start; }
+        td[data-label]::before {
+          content: attr(data-label); color: var(--zh-muted); font-weight: 650; flex: 0 0 auto;
+        }
+        td.col-room { display: block; }
+        td.col-ops { justify-content: flex-end; }
+        .ops-row { width: 100%; justify-content: flex-end; }
+        .power-btn { min-height: 40px; min-width: 76px; }
+        .map-row { flex-wrap: wrap; }
+        .map-row #map-label { flex: 1 1 140px; }
+        button, .chip { min-height: 40px; }
+      }
+    `;
   }
 
   _render() {
@@ -415,208 +851,11 @@ class ZhonghongVrfPanel extends HTMLElement {
     const allSelected = units.length > 0 && this._selected.size === units.length;
     const catalog = this._filteredCatalog();
     const hydroCount = units.filter((unit) => unit.is_hydro).length;
+    const kpi = this._kpi(units);
+    const selectedCount = this._selected.size;
 
     this.shadowRoot.innerHTML = `
-      <style>
-        :host {
-          display: block;
-          min-height: 100%;
-          max-width: 100%;
-          box-sizing: border-box;
-          background: var(--primary-background-color, #f4f6f8);
-          color: var(--primary-text-color, #1f2933);
-          font-family: var(--paper-font-body1_-_font-family, "Segoe UI", sans-serif);
-        }
-        .wrap { padding: 16px 20px 28px; max-width: 100%; box-sizing: border-box; }
-        .header {
-          display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
-          justify-content: space-between; margin-bottom: 16px;
-        }
-        h1 { font-size: 22px; margin: 0; font-weight: 650; }
-        .status-pill {
-          display: inline-flex; align-items: center; gap: 8px;
-          color: var(--secondary-text-color, #52606d); font-size: 13px;
-        }
-        .dot { width: 8px; height: 8px; border-radius: 50%; background: #9aa5b1; flex: 0 0 auto; }
-        .dot.on { background: #2f9e44; }
-        .dot.off { background: #e03131; }
-        .toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
-        button, .btn {
-          border: 1px solid var(--divider-color, #d9e2ec);
-          background: var(--card-background-color, #fff);
-          color: var(--primary-text-color, #1f2933);
-          border-radius: 8px; padding: 8px 12px; cursor: pointer; font-size: 13px;
-          box-sizing: border-box;
-        }
-        button.primary { background: var(--primary-color, #03a9f4); color: #fff; border-color: transparent; }
-        button:disabled { opacity: 0.55; cursor: default; }
-        .grid {
-          display: grid;
-          grid-template-columns: minmax(0, 1.7fr) minmax(0, 0.9fr);
-          gap: 16px;
-          align-items: start;
-        }
-        .grid > * { min-width: 0; }
-        .side {
-          min-width: 0;
-          display: flex;
-          flex-direction: column;
-          gap: 16px;
-        }
-        .card {
-          background: var(--card-background-color, #fff);
-          border-radius: 12px;
-          box-shadow: var(--ha-card-box-shadow, 0 1px 3px rgba(15, 23, 42, 0.08));
-          padding: 16px;
-          min-width: 0;
-          overflow: hidden;
-          box-sizing: border-box;
-        }
-        .card h2 { margin: 0 0 12px; font-size: 16px; }
-        .table-wrap {
-          overflow-x: auto;
-          max-width: 100%;
-          -webkit-overflow-scrolling: touch;
-        }
-        table { width: 100%; border-collapse: collapse; font-size: 13px; }
-        th, td {
-          padding: 8px 6px;
-          border-bottom: 1px solid var(--divider-color, #e4e7eb);
-          text-align: left;
-          vertical-align: middle;
-        }
-        th { color: var(--secondary-text-color, #52606d); font-weight: 600; white-space: nowrap; }
-        .col-check { width: 28px; padding-left: 2px; padding-right: 4px; }
-        .col-room { min-width: 92px; }
-        .col-addr, .col-power, .col-mode, .col-temps, .col-fan, .col-fault, .col-ops {
-          white-space: nowrap;
-        }
-        tr.fault-row { background: color-mix(in srgb, var(--error-color, #e03131) 10%, transparent); }
-        .ok { color: #2f9e44; }
-        .bad { color: var(--error-color, #e03131); font-weight: 650; }
-        .muted { color: var(--secondary-text-color, #7b8794); }
-        .area { display: block; margin-top: 2px; font-size: 12px; color: var(--secondary-text-color, #7b8794); }
-        .badge {
-          display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 999px;
-          background: #fff4e6; color: #d9480f; font-size: 12px; font-weight: 650;
-        }
-        .fault-btn {
-          border: 0; background: transparent; padding: 0; color: inherit; font: inherit;
-          cursor: pointer; text-align: left;
-        }
-        .fault-btn.bad {
-          background: #e03131; color: #fff; border-radius: 8px; padding: 4px 8px;
-        }
-        .ops-row {
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          max-width: 100%;
-        }
-        .ops-row button {
-          padding: 4px 10px;
-          font-size: 12px;
-          white-space: nowrap;
-          flex: 0 0 auto;
-        }
-        .timeline { display: flex; flex-direction: column; gap: 10px; max-height: 220px; overflow: auto; }
-        .event { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; align-items: start; }
-        .event > div { min-width: 0; overflow-wrap: anywhere; }
-        .tag {
-          font-size: 12px; padding: 2px 8px; border-radius: 999px;
-          background: var(--secondary-background-color, #f0f4f8); white-space: nowrap;
-        }
-        .hex {
-          font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-          background: var(--secondary-background-color, #f8fafc);
-          border-radius: 8px; padding: 10px; line-height: 1.8; word-break: break-all;
-          overflow-x: auto; max-width: 100%; box-sizing: border-box;
-        }
-        .hex-byte { padding: 1px 3px; border-radius: 4px; }
-        .hex-byte.fault { background: #ffe3e3; color: #c92a2a; font-weight: 700; }
-        .map-row { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
-        .map-row input[type="text"] { min-width: 0; flex: 1 1 auto; width: auto; }
-        .map-row #map-code { flex: 0 0 90px; max-width: 90px; }
-        .map-row button { white-space: nowrap; flex: 0 0 auto; }
-        input[type="text"], textarea, select {
-          width: 100%; box-sizing: border-box;
-          border: 1px solid var(--divider-color, #d9e2ec);
-          background: var(--card-background-color, #fff);
-          color: var(--primary-text-color, #1f2933);
-          border-radius: 8px; padding: 8px;
-        }
-        select.type-select {
-          width: auto;
-          min-width: 88px;
-          max-width: 106px;
-          padding: 4px 8px;
-          font-size: 12px;
-          flex: 0 0 auto;
-        }
-        textarea { min-height: 72px; resize: vertical; }
-        .error { color: var(--error-color, #e03131); margin-bottom: 12px; }
-        .notice { color: #0b7285; margin-bottom: 12px; }
-        .hint { margin-top: 10px; font-size: 12px; color: var(--secondary-text-color, #7b8794); overflow-wrap: anywhere; }
-        .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
-        .chip {
-          border-radius: 999px; padding: 4px 10px; font-size: 12px;
-        }
-        .chip.active { background: var(--primary-color, #03a9f4); color: #fff; border-color: transparent; }
-        .catalog { max-height: 180px; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
-        .catalog button {
-          text-align: left; width: 100%; overflow-wrap: anywhere;
-        }
-        .drawer {
-          position: sticky; top: 12px;
-          border: 1px solid var(--divider-color, #d9e2ec); border-radius: 12px; padding: 14px;
-          background: var(--card-background-color, #fff);
-          min-width: 0; overflow: hidden; box-sizing: border-box;
-        }
-        .drawer-head { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
-        .drawer-block { margin-top: 10px; }
-        .drawer-note {
-          margin-top: 12px; padding: 10px; border-radius: 8px; background: #fff4e6; color: #d9480f; font-size: 13px;
-        }
-        @media (max-width: 1100px) {
-          .grid { grid-template-columns: minmax(0, 1fr); }
-        }
-        @media (max-width: 720px) {
-          .wrap { padding: 12px 12px 20px; }
-          .card { padding: 12px; }
-          h1 { font-size: 18px; }
-          .table-wrap { overflow: visible; }
-          table, thead, tbody, tr, th, td { display: block; width: 100%; }
-          thead { display: none; }
-          tbody { display: flex; flex-direction: column; gap: 10px; }
-          tr {
-            border: 1px solid var(--divider-color, #e4e7eb);
-            border-radius: 10px;
-            padding: 8px 10px;
-            box-sizing: border-box;
-          }
-          td {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 10px;
-            padding: 6px 0;
-            border-bottom: 0;
-            white-space: normal;
-          }
-          td.col-check { width: auto; padding: 0 0 4px; justify-content: flex-start; }
-          td[data-label]::before {
-            content: attr(data-label);
-            color: var(--secondary-text-color, #52606d);
-            font-weight: 600;
-            flex: 0 0 auto;
-          }
-          td.col-room { display: block; }
-          td.col-ops { justify-content: flex-end; }
-          .ops-row { width: 100%; justify-content: flex-end; }
-          .map-row { flex-wrap: wrap; }
-          .map-row #map-label { flex: 1 1 140px; }
-        }
-      </style>
+      <style>${this._styles()}</style>
       <div class="wrap">
         <div class="header">
           <div>
@@ -625,48 +864,80 @@ class ZhonghongVrfPanel extends HTMLElement {
               <span class="dot ${connected ? "on" : "off"}"></span>
               B17 网关${connected ? "在线" : "离线"} · ${snap ? `${escapeHtml(snap.host)}:${escapeHtml(snap.port)}` : "加载中"}
             </div>
+            <div class="kpi">
+              <span>运行中 <strong>${kpi.running}</strong> / ${kpi.total} 台</span>
+              <span>故障 <strong>${kpi.faults}</strong> 台</span>
+              <span>地暖水模块 <strong>${kpi.hydro}</strong> 台</span>
+            </div>
           </div>
           <div class="toolbar">
-            <button class="primary" data-act="all_on" ${this._busy ? "disabled" : ""}>一键全开</button>
-            <button data-act="all_off" ${this._busy ? "disabled" : ""}>一键全关</button>
-            <button data-act="batch_cool" ${this._busy ? "disabled" : ""}>批量制冷 25°C</button>
-            <button data-act="query_ascii" ${this._busy ? "disabled" : ""}>查询东芝故障码</button>
-            <button data-act="rescan" ${this._busy ? "disabled" : ""}>重新扫描</button>
-            <button data-act="refresh" ${this._busy ? "disabled" : ""}>立即刷新</button>
+            <div class="cluster daily">
+              <button data-act="all_off" ${this._busy ? "disabled" : ""}>一键全关</button>
+              <button class="soft" data-act="batch_cool" ${this._busy ? "disabled" : ""}>批量制冷 25°C</button>
+              <button class="soft-warn" data-act="all_on" ${this._busy ? "disabled" : ""}>一键全开</button>
+            </div>
+            <div class="cluster diag">
+              <button class="ghost" data-act="query_ascii" ${this._busy ? "disabled" : ""}>查故障码</button>
+              <button class="ghost" data-act="rescan" ${this._busy ? "disabled" : ""}>重新扫描</button>
+              <button class="ghost" data-act="refresh" ${this._busy ? "disabled" : ""}>刷新</button>
+            </div>
           </div>
         </div>
-        ${this._error ? `<div class="error">${escapeHtml(this._error)}</div>` : ""}
-        ${this._notice ? `<div class="notice">${escapeHtml(this._notice)}</div>` : ""}
+        ${
+          this._error
+            ? `<div class="banner error"><span class="icon">!</span><div class="text">${escapeHtml(this._error)}</div></div>`
+            : ""
+        }
+        ${
+          this._notice
+            ? `<div class="banner info"><span class="icon">i</span><div class="text">${escapeHtml(this._notice)}</div><button class="ghost" data-act="dismiss_notice" aria-label="关闭提示">关闭</button></div>`
+            : ""
+        }
         <div class="grid">
           <section class="card matrix-card">
-            <h2>室内机与水模块状态矩阵</h2>
+            <div class="card-head">
+              <h2>室内机与水模块状态矩阵</h2>
+              <button class="ghost" data-act="toggle_type_config">${this._typeConfigMode ? "完成配置" : "配置设备类型"}</button>
+            </div>
+            ${
+              selectedCount
+                ? `<div class="batch-bar">
+                    <span class="count">已选 ${selectedCount} 台</span>
+                    <button data-act="selected_on" ${this._busy ? "disabled" : ""}>批量开启</button>
+                    <button data-act="selected_off" ${this._busy ? "disabled" : ""}>批量关闭</button>
+                    <button class="soft" data-act="batch_cool" ${this._busy ? "disabled" : ""}>批量制冷 25°C</button>
+                    <button class="ghost" data-act="clear_selection">取消选择</button>
+                  </div>`
+                : ""
+            }
             <div class="table-wrap">
               <table>
                 <thead>
                   <tr>
                     <th class="col-check"><input type="checkbox" data-act="select_all" ${allSelected ? "checked" : ""}></th>
                     <th class="col-room">房间</th>
-                    <th class="col-addr">地址</th>
-                    <th class="col-power">开关</th>
-                    <th class="col-mode">模式</th>
+                    <th class="col-status">运行状态</th>
                     <th class="col-temps">设定/室温</th>
                     <th class="col-fan">风速</th>
                     <th class="col-fault">故障状态</th>
-                    <th class="col-ops">操作</th>
+                    <th class="col-ops">${this._typeConfigMode ? "类型 / 电源" : "操作"}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  ${units.map((unit) => this._unitRow(unit)).join("") || `<tr><td colspan="9" class="muted">尚未发现室内机</td></tr>`}
+                  ${units.map((unit) => this._unitRow(unit)).join("") || `<tr><td colspan="7" class="muted">尚未发现室内机</td></tr>`}
                 </tbody>
               </table>
             </div>
-            <div class="hint">提示：点击勾选室内机，可进行批量控制。批量制冷默认跳过水模块${hydroCount ? `（当前 ${hydroCount} 台）` : ""}。未读取到的故障码显示为未知，不会当成正常。</div>
+            <div class="hint">勾选后可用批量栏控制所选设备。未勾选时，批量制冷会跳过水模块${hydroCount ? `（当前 ${hydroCount} 台）` : ""}。</div>
           </section>
           <div class="side">
             ${this._renderDrawer()}
-            <section class="card">
-              <h2>东芝故障码速查</h2>
-              <input type="text" id="fault-search" placeholder="输入故障码，如 A01 / P10" value="${escapeHtml(this._faultQuery)}">
+            <section class="card catalog-card">
+              <div class="card-head"><h2>东芝故障码速查</h2></div>
+              <div class="search-wrap">
+                <input type="text" id="fault-search" placeholder="输入故障码，如 A01 / P10" value="${escapeHtml(this._faultQuery)}">
+                ${this._faultQuery ? `<button class="search-clear" data-act="clear_fault_search" aria-label="清除搜索">×</button>` : ""}
+              </div>
               <div class="filters">
                 ${["all", "hydro", "vrf", "central"]
                   .map((family) => {
@@ -678,50 +949,69 @@ class ZhonghongVrfPanel extends HTMLElement {
               <div class="catalog">
                 ${
                   catalog
-                    .slice(0, 12)
-                    .map(
-                      (item) => `
-                        <button data-act="pick_fault" data-code="${escapeHtml(item.code)}" data-family="${escapeHtml(item.family)}">
-                          <strong>${escapeHtml(item.code)}</strong> · ${escapeHtml(item.family_label)} · ${escapeHtml(item.name)}
-                        </button>`
-                    )
-                    .join("") || `<div class="muted">没有匹配的故障码</div>`
+                    .map((item) => {
+                      const key = `${item.family}:${item.code}`;
+                      const expanded = this._expandedFault === key;
+                      const highlight =
+                        this._highlightFault &&
+                        item.code.toUpperCase() === this._highlightFault.toUpperCase();
+                      return `
+                        <div class="catalog-item ${highlight ? "highlight" : ""}" data-fault-key="${escapeHtml(key)}">
+                          <button data-act="pick_fault" data-code="${escapeHtml(item.code)}" data-family="${escapeHtml(item.family)}">
+                            <strong class="num">${escapeHtml(item.code)}</strong> · ${escapeHtml(item.family_label)} · ${escapeHtml(item.name)}
+                          </button>
+                          ${
+                            expanded
+                              ? `<div class="catalog-detail">
+                                  <div><strong>可能原因</strong> ${escapeHtml(item.cause)}</div>
+                                  <div><strong>排查建议</strong> ${escapeHtml(item.fix)}</div>
+                                </div>`
+                              : ""
+                          }
+                        </div>`;
+                    })
+                    .join("") || `<div class="muted" style="padding:10px 4px;">没有匹配的故障码</div>`
                 }
               </div>
               <div class="hint">同一代码在水模块与 VRF 上含义可能不同，请按设备类型查看。</div>
             </section>
-            <section class="card">
-              <h2>故障与重连记录</h2>
-              <div class="timeline">
-                ${events.map((event) => `
-                  <div class="event">
-                    <span class="dot ${event.kind === "fault" ? "off" : event.kind === "recover" || event.kind === "connected" ? "on" : ""}"></span>
-                    <div>
-                      <div class="muted">${this._formatTime(event.ts)}</div>
-                      <div>${escapeHtml(event.message)}</div>
-                    </div>
-                    <span class="tag">${escapeHtml(EVENT_LABELS[event.kind] || event.kind)}</span>
-                  </div>
-                `).join("") || `<div class="muted">暂无记录</div>`}
+            <details class="fold" id="conn-details" ${this._connOpen ? "open" : ""}>
+              <summary>连接状态与记录</summary>
+              <div class="fold-body">
+                <div class="timeline">
+                  ${events
+                    .map(
+                      (event) => `
+                    <div class="event">
+                      <span class="dot ${event.kind === "fault" ? "off" : event.kind === "recover" || event.kind === "connected" ? "on" : ""}"></span>
+                      <div>
+                        <div class="muted num">${this._formatTime(event.ts)}</div>
+                        <div>${escapeHtml(event.message)}</div>
+                      </div>
+                      <span class="tag">${escapeHtml(EVENT_LABELS[event.kind] || event.kind)}</span>
+                    </div>`
+                    )
+                    .join("") || `<div class="muted">暂无记录</div>`}
+                </div>
+                <div class="hint">最近 ${events.length} 条记录</div>
               </div>
-              <div class="hint">最近 ${events.length} 条记录</div>
-            </section>
-            <section class="card">
-              <h2>原始协议报文与故障码映射</h2>
-              <div class="muted">报文帧 (HEX)</div>
-              <div class="hex">${latestRx ? this._hexBytes(latestRx) : "暂无报文"}</div>
-              <div class="map-row">
-                <div>故障码映射 (Byte.11)</div>
+            </details>
+            <details class="fold" id="hex-details" ${this._hexOpen ? "open" : ""}>
+              <summary>原始协议报文与故障码映射</summary>
+              <div class="fold-body">
+                <div class="muted">报文帧 (HEX)</div>
+                <div class="hex">${latestRx ? this._hexBytes(latestRx) : "暂无报文"}</div>
+                <div class="map-row"><div>故障码映射 (Byte.11)</div></div>
+                <div class="map-row">
+                  <input type="text" id="map-code" placeholder="0x1A" value="${escapeHtml(this._mapCodeDraft)}">
+                  <span>→</span>
+                  <input type="text" id="map-label" placeholder="东芝实机故障说明" value="${escapeHtml(this._mapLabelDraft)}">
+                  <button data-act="add_map">保存</button>
+                </div>
+                <textarea id="map-all" placeholder="0x1A=排水泵异常">${escapeHtml(this._mappingDraft)}</textarea>
+                <div class="hint">说明：Byte.11 为故障码字段，高亮显示当前故障码。请以东芝室内机/室外机显示为准后写入映射。映射说明中若含 A01 这类字母码，会自动补全知识库。</div>
               </div>
-              <div class="map-row">
-                <input type="text" id="map-code" placeholder="0x1A" value="${escapeHtml(this._mapCodeDraft)}">
-                <span>→</span>
-                <input type="text" id="map-label" placeholder="东芝实机故障说明" value="${escapeHtml(this._mapLabelDraft)}">
-                <button data-act="add_map">保存</button>
-              </div>
-              <textarea id="map-all" placeholder="0x1A=排水泵异常">${escapeHtml(this._mappingDraft)}</textarea>
-              <div class="hint">说明：Byte.11 为故障码字段，高亮显示当前故障码。请以东芝室内机/室外机显示为准后写入映射。映射说明中若含 A01 这类字母码，会自动补全知识库。</div>
-            </section>
+            </details>
           </div>
         </div>
       </div>
@@ -738,6 +1028,7 @@ class ZhonghongVrfPanel extends HTMLElement {
         } else {
           this._selected.delete(key);
         }
+        this._render();
       });
     });
     this.shadowRoot.querySelectorAll("select.unit-type").forEach((el) => {
@@ -747,6 +1038,7 @@ class ZhonghongVrfPanel extends HTMLElement {
     if (search) {
       search.addEventListener("input", () => {
         this._faultQuery = search.value;
+        this._highlightFault = "";
         this._render();
       });
     }
@@ -780,46 +1072,55 @@ class ZhonghongVrfPanel extends HTMLElement {
       });
     }
     this._restoreUiState(uiState);
+    if (this._highlightFault) {
+      this._scrollHighlightIntoView();
+    }
   }
 
   _unitRow(unit) {
     const key = `${unit.addr_out}-${unit.addr_in}`;
     const fault = unit.has_fault || asciiFaultActive(unit.ascii_fault);
-    const faultText = this._faultText(unit);
-    const mode = this._modeText(unit);
+    const status = this._statusMeta(unit);
     const fan = FAN_LABELS[unit.fan_mode] || unit.fan_mode || "--";
-    const temps =
-      unit.target_temperature == null && unit.current_temperature == null
-        ? "--"
-        : `${unit.target_temperature ?? "--"}°C/${unit.current_temperature ?? "--"}°C`;
-    const faultClass = fault ? "bad" : unit.error_code == null ? "muted" : "ok";
+    const pill = this._faultPill(unit);
+    const target =
+      unit.target_temperature == null ? "--" : `${unit.target_temperature}°C`;
+    const roomTemp =
+      unit.current_temperature == null ? "室温 --" : `室温 ${unit.current_temperature}°C`;
+    const meta = [unit.area_name, unit.address].filter(Boolean).join(" · ");
     return `
-      <tr class="${fault ? "fault-row" : ""}">
+      <tr class="${fault ? "fault-row" : unit.is_on ? "running" : ""}">
         <td class="col-check"><input class="unit-select" type="checkbox" data-key="${escapeHtml(key)}" ${this._selected.has(key) ? "checked" : ""}></td>
         <td class="col-room">
-          <strong>${escapeHtml(this._displayName(unit))}</strong>
-          ${unit.area_name ? `<span class="area">${escapeHtml(unit.area_name)}</span>` : ""}
+          <span class="room-name">${escapeHtml(this._displayName(unit))}</span>
+          <span class="room-meta">${escapeHtml(meta)}</span>
           ${unit.is_hydro ? `<span class="badge">水模块/地暖</span>` : ""}
         </td>
-        <td class="col-addr" data-label="地址">${escapeHtml(unit.address)}</td>
-        <td class="col-power" data-label="开关">${unit.is_on == null ? "未知" : unit.is_on ? "开启" : "关闭"}</td>
-        <td class="col-mode" data-label="模式">${escapeHtml(mode)}</td>
-        <td class="col-temps" data-label="设定/室温">${escapeHtml(temps)}</td>
-        <td class="col-fan" data-label="风速">${unit.is_on ? escapeHtml(fan) : "--"}</td>
+        <td class="col-status" data-label="运行状态">
+          <span class="status-pill-row ${status.cls}"><span class="dot ${unit.is_on ? "on" : ""}"></span>${escapeHtml(status.label)}</span>
+        </td>
+        <td class="col-temps" data-label="设定/室温">
+          <div class="temps"><span class="target">${escapeHtml(target)}</span><span class="room">${escapeHtml(roomTemp)}</span></div>
+        </td>
+        <td class="col-fan num" data-label="风速">${unit.is_on ? escapeHtml(fan) : "--"}</td>
         <td class="col-fault" data-label="故障状态">
-          <button class="fault-btn ${faultClass}" data-act="open_fault" data-key="${escapeHtml(key)}">${escapeHtml(faultText)}</button>
+          <button class="fault-pill ${pill.cls}" data-act="open_fault" data-key="${escapeHtml(key)}" title="${escapeHtml(pill.title)}">${escapeHtml(pill.label)}</button>
         </td>
         <td class="col-ops" data-label="操作">
           <div class="ops-row">
-            <button data-act="toggle" data-out="${escapeHtml(unit.addr_out)}" data-in="${escapeHtml(unit.addr_in)}" data-on="${unit.is_on ? "1" : "0"}">${unit.is_on ? "关闭" : "开启"}</button>
-            <select class="type-select unit-type" data-out="${escapeHtml(unit.addr_out)}" data-in="${escapeHtml(unit.addr_in)}">
-              ${["auto", "indoor", "hydro"]
-                .map(
-                  (value) =>
-                    `<option value="${value}" ${unit.unit_type === value ? "selected" : ""}>${TYPE_LABELS[value]}</option>`
-                )
-                .join("")}
-            </select>
+            ${
+              this._typeConfigMode
+                ? `<select class="type-select unit-type" data-out="${escapeHtml(unit.addr_out)}" data-in="${escapeHtml(unit.addr_in)}">
+                    ${["auto", "indoor", "hydro"]
+                      .map(
+                        (value) =>
+                          `<option value="${value}" ${unit.unit_type === value ? "selected" : ""}>${TYPE_LABELS[value]}</option>`
+                      )
+                      .join("")}
+                  </select>`
+                : ""
+            }
+            <button class="power-btn ${unit.is_on ? "on" : "off"}" data-act="toggle" data-out="${escapeHtml(unit.addr_out)}" data-in="${escapeHtml(unit.addr_in)}" data-on="${unit.is_on ? "1" : "0"}">${unit.is_on ? "关闭" : "开启"}</button>
           </div>
         </td>
       </tr>
@@ -835,10 +1136,47 @@ class ZhonghongVrfPanel extends HTMLElement {
     );
   }
 
+  async _batchSelected(turnOn) {
+    const units = this._selectedUnits();
+    if (!units.length) {
+      return;
+    }
+    await this._run(() =>
+      this._call("zhonghong_b17_lan/batch_control", {
+        action: "set_selected",
+        units,
+        turn_on: turnOn,
+        skip_hydro: false,
+      })
+    );
+  }
+
   async _onAction(ev) {
     const act = ev.currentTarget.dataset.act;
     if (act === "select_all") {
       this._toggleAll(ev.currentTarget.checked);
+      return;
+    }
+    if (act === "clear_selection") {
+      this._selected.clear();
+      this._render();
+      return;
+    }
+    if (act === "toggle_type_config") {
+      this._typeConfigMode = !this._typeConfigMode;
+      this._render();
+      return;
+    }
+    if (act === "dismiss_notice") {
+      this._notice = "";
+      this._render();
+      return;
+    }
+    if (act === "clear_fault_search") {
+      this._faultQuery = "";
+      this._highlightFault = "";
+      this._expandedFault = "";
+      this._render();
       return;
     }
     if (act === "refresh") {
@@ -855,6 +1193,14 @@ class ZhonghongVrfPanel extends HTMLElement {
     }
     if (act === "all_off") {
       await this._run(() => this._call("zhonghong_b17_lan/batch_control", { action: "all_off" }));
+      return;
+    }
+    if (act === "selected_on") {
+      await this._batchSelected(true);
+      return;
+    }
+    if (act === "selected_off") {
+      await this._batchSelected(false);
       return;
     }
     if (act === "query_ascii") {
@@ -926,9 +1272,19 @@ class ZhonghongVrfPanel extends HTMLElement {
       return;
     }
     if (act === "open_fault") {
-      this._drawerKey = ev.currentTarget.dataset.key;
+      const key = ev.currentTarget.dataset.key;
+      const unit = this._unitByKey(key);
+      this._drawerKey = key;
+      const code = unit ? extractLetterCode(unit) : "";
+      if (code) {
+        this._faultQuery = code;
+        this._highlightFault = code;
+        const family = unit?.fault_family || (unit?.is_hydro ? "hydro" : "vrf");
+        this._expandedFault = `${family}:${code}`;
+      }
       this._render();
       this._scrollDrawerIntoView();
+      this._scrollHighlightIntoView();
       return;
     }
     if (act === "close_drawer") {
@@ -942,20 +1298,22 @@ class ZhonghongVrfPanel extends HTMLElement {
       return;
     }
     if (act === "pick_fault") {
-      this._faultQuery = ev.currentTarget.dataset.code || "";
+      const code = ev.currentTarget.dataset.code || "";
+      const family = ev.currentTarget.dataset.family || "";
+      const key = `${family}:${code}`;
+      this._faultQuery = code;
+      this._highlightFault = code;
+      this._expandedFault = this._expandedFault === key ? "" : key;
       const match = (this._snapshot?.units || []).find((unit) => {
-        const code = (
-          (asciiFaultActive(unit.ascii_fault) && unit.ascii_fault) ||
-          unit.fault_code_ascii ||
-          ""
-        ).toUpperCase();
-        return code === String(this._faultQuery).toUpperCase();
+        const unitCode = extractLetterCode(unit);
+        return unitCode === String(code).toUpperCase();
       });
       if (match) {
         this._drawerKey = `${match.addr_out}-${match.addr_in}`;
       }
       this._render();
       this._scrollDrawerIntoView();
+      this._scrollHighlightIntoView();
       return;
     }
     if (act === "add_map") {
