@@ -54,6 +54,7 @@ from .unit_types import (
 )
 from .zhong_hong_b17_hvac.hub import ZhongHongGateway
 from .zhong_hong_b17_hvac.hvac import HVAC as ZhongHongHVAC
+from .zhong_hong_b17_hvac.protocol import normalize_ascii_fault
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -226,7 +227,7 @@ class ZhongHongRuntime:
         return resolve_fault_details(
             device.error_code,
             self.fault_mapping,
-            device.ascii_fault,
+            normalize_ascii_fault(device.ascii_fault),
             self.unit_fault_family(device),
         )
 
@@ -477,7 +478,7 @@ class ZhongHongRuntime:
             "fault_code_ascii": details["fault_code_ascii"],
             "fault_family": details["fault_family"],
             "fault_action_label": details["fault_action_label"],
-            "ascii_fault": device.ascii_fault,
+            "ascii_fault": normalize_ascii_fault(device.ascii_fault),
             "online": self._online.get((device.addr_out, device.addr_in)),
             "unit_type": configured_unit_type(
                 self.unit_types, device.addr_out, device.addr_in
@@ -501,7 +502,7 @@ class ZhongHongRuntime:
             details = resolve_fault_details(
                 item.get("error_code"),
                 self.fault_mapping,
-                item.get("ascii_fault"),
+                normalize_ascii_fault(item.get("ascii_fault")),
                 family,
             )
             if details.get("fault_meaning"):

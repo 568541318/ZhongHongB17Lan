@@ -39,6 +39,13 @@ const TYPE_LABELS = {
   hydro: "地暖水模块",
 };
 
+function asciiFaultActive(value) {
+  const text = String(value ?? "")
+    .replaceAll("\0", "")
+    .trim();
+  return Boolean(text) && !/^0+$/.test(text);
+}
+
 function escapeHtml(value) {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -59,6 +66,7 @@ class ZhonghongVrfPanel extends HTMLElement {
     this._error = "";
     this._notice = "";
     this._mappingDraft = "";
+    this._mappingDraftDirty = false;
     this._timer = null;
     this._unsub = null;
     this._drawerKey = "";
@@ -117,7 +125,7 @@ class ZhonghongVrfPanel extends HTMLElement {
 
   _applySnapshot(snapshot) {
     this._snapshot = snapshot;
-    if (!this._mappingDraft) {
+    if (!this._mappingDraftDirty) {
       this._mappingDraft = this._mappingText(snapshot.fault_mapping || {});
     }
   }
@@ -218,14 +226,15 @@ class ZhonghongVrfPanel extends HTMLElement {
   }
 
   _faultText(unit) {
-    if (unit.error_code == null && !unit.ascii_fault) {
+    const asciiActive = asciiFaultActive(unit.ascii_fault);
+    if (unit.error_code == null && !asciiActive) {
       return "未知";
     }
-    if (unit.error_code === 0 && !unit.ascii_fault) {
+    if (unit.error_code === 0 && !asciiActive) {
       return "0x00 正常";
     }
     const parts = [];
-    if (unit.ascii_fault) {
+    if (asciiActive) {
       parts.push(unit.ascii_fault);
     } else if (unit.error_code_hex) {
       parts.push(unit.error_code_hex);
@@ -656,12 +665,17 @@ class ZhonghongVrfPanel extends HTMLElement {
     if (mapAll) {
       mapAll.addEventListener("input", () => {
         this._mappingDraft = mapAll.value;
+        this._mappingDraftDirty = true;
       });
       mapAll.addEventListener("change", () => {
         this._mappingDraft = mapAll.value;
-        this._run(() =>
-          this._call("zhonghong_b17_lan/save_fault_mapping", { mapping: mapAll.value })
-        );
+        this._mappingDraftDirty = true;
+        this._run(async () => {
+          await this._call("zhonghong_b17_lan/save_fault_mapping", {
+            mapping: mapAll.value,
+          });
+          this._mappingDraftDirty = false;
+        });
       });
     }
     this._restoreUiState(uiState);
@@ -669,7 +683,7 @@ class ZhonghongVrfPanel extends HTMLElement {
 
   _unitRow(unit) {
     const key = `${unit.addr_out}-${unit.addr_in}`;
-    const fault = unit.has_fault || Boolean(unit.ascii_fault);
+    const fault = unit.has_fault || asciiFaultActive(unit.ascii_fault);
     const faultText = this._faultText(unit);
     const mode = this._modeText(unit);
     const fan = FAN_LABELS[unit.fan_mode] || unit.fan_mode || "--";
@@ -826,7 +840,11 @@ class ZhonghongVrfPanel extends HTMLElement {
     if (act === "pick_fault") {
       this._faultQuery = ev.currentTarget.dataset.code || "";
       const match = (this._snapshot?.units || []).find((unit) => {
-        const code = (unit.ascii_fault || unit.fault_code_ascii || "").toUpperCase();
+        const code = (
+          (asciiFaultActive(unit.ascii_fault) && unit.ascii_fault) ||
+          unit.fault_code_ascii ||
+          ""
+        ).toUpperCase();
         return code === String(this._faultQuery).toUpperCase();
       });
       if (match) {
@@ -843,11 +861,13 @@ class ZhonghongVrfPanel extends HTMLElement {
       }
       const next = `${this._mappingDraft ? `${this._mappingDraft}\n` : ""}${code}=${label}`;
       this._mappingDraft = next;
+      this._mappingDraftDirty = true;
       this._mapCodeDraft = "";
       this._mapLabelDraft = "";
-      await this._run(() =>
-        this._call("zhonghong_b17_lan/save_fault_mapping", { mapping: next })
-      );
+      await this._run(async () => {
+        await this._call("zhonghong_b17_lan/save_fault_mapping", { mapping: next });
+        this._mappingDraftDirty = false;
+      });
     }
   }
 }

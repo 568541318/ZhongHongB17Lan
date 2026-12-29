@@ -70,6 +70,7 @@ class HVAC:
 
     def set_ascii_fault(self, ascii_code: str | None) -> None:
         """Store an optional OEM ASCII fault string from 0x50/0x04."""
+        ascii_code = protocol.normalize_ascii_fault(ascii_code)
         if self.ascii_fault != ascii_code:
             self.ascii_fault = ascii_code
             self._call_status_update()

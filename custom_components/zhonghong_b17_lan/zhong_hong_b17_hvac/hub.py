@@ -414,7 +414,7 @@ class ZhongHongGateway:
                 continue
             handled = True
             key = (payload.addr_out, payload.addr_in)
-            code = payload.ascii_code or None
+            code = protocol.normalize_ascii_fault(payload.ascii_code)
             self._ascii_faults[key] = code or ""
             device = self.get_device(payload.ac_addr)
             if device is not None:

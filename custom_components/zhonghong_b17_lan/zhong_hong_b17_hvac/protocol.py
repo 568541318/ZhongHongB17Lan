@@ -106,6 +106,20 @@ def enum_name(value: Any) -> Any:
     return value
 
 
+def normalize_ascii_fault(raw: Any) -> str | None:
+    """Return a real ASCII fault code, or None for blank/all-zero placeholders."""
+    if raw is None:
+        return None
+    if isinstance(raw, (bytes, bytearray)):
+        text = bytes(raw).split(b"\x00", 1)[0].decode("ascii", errors="ignore")
+    else:
+        text = str(raw).replace("\x00", "")
+    text = text.strip()
+    if not text or set(text) <= {"0"}:
+        return None
+    return text
+
+
 @attr.s
 class ZhongHongDataStruct:
     """Base class for encodable protocol structures."""
@@ -296,10 +310,8 @@ class AcAsciiFault(ZhongHongDataStruct):
         return AcAddr(self.addr_out, self.addr_in)
 
     @property
-    def ascii_code(self) -> str:
-        raw = bytes(self.ascii_bytes)
-        text = raw.split(b"\x00", 1)[0].decode("ascii", errors="ignore").strip()
-        return text
+    def ascii_code(self) -> str | None:
+        return normalize_ascii_fault(bytes(self.ascii_bytes))
 
     def __str__(self) -> str:
         return f"{self.ac_addr} ascii_fault: {self.ascii_code}"
