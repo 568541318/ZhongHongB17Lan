@@ -18,6 +18,7 @@
 - Partial unit selection marks both select-all checkboxes as indeterminate.
 - Detach and re-attach restart polling and the WebSocket subscription without leaking a pending subscribe.
 - Null snapshots and missing `units` arrays no longer throw in the panel.
+- Catalog clicks for shared codes such as `F10` open the matching family unit drawer, and clear a stale drawer when no live unit matches.
 
 ### Changed
 

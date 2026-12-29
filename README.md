@@ -155,7 +155,7 @@ Recommended procedure:
 2. Download diagnostics, or open the Scheme C panel and inspect the highlighted Byte.11 value.
 3. Read the code shown on the Toshiba unit (for example `P01`, `E04`, or a service code).
 4. Save a mapping such as `0x1A=排水泵异常` in Options or the panel editor.
-5. Leave periodic experimental `0x50 0x04` polling off unless you have confirmed that your B17 firmware returns ASCII fault records. Use the panel **查询东芝故障码** button for a single probe. If the gateway does not answer, the panel reports that the firmware may not support `0x50 0x04`.
+5. Leave periodic experimental `0x50 0x04` polling off unless you have confirmed that your B17 firmware returns ASCII fault records. Use the panel **查故障码** button for a single probe. If the gateway does not answer, the panel reports that the firmware may not support `0x50 0x04`.
 
 ## Protocol reliability fixes in 2.0.0
 

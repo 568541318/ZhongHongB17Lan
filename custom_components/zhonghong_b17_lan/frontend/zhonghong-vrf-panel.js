@@ -195,9 +195,13 @@ class ZhonghongVrfPanel extends HTMLElement {
     this._pruneSelection();
   }
 
+  _units() {
+    return Array.isArray(this._snapshot?.units) ? this._snapshot.units : [];
+  }
+
   _pruneSelection() {
     const keys = new Set(
-      (this._snapshot?.units || []).map((unit) => `${unit.addr_out}-${unit.addr_in}`)
+      this._units().map((unit) => `${unit.addr_out}-${unit.addr_in}`)
     );
     for (const key of [...this._selected]) {
       if (!keys.has(key)) {
@@ -254,14 +258,14 @@ class ZhonghongVrfPanel extends HTMLElement {
   }
 
   _unitByKey(key) {
-    return (this._snapshot?.units || []).find(
+    return this._units().find(
       (unit) => `${unit.addr_out}-${unit.addr_in}` === key
     );
   }
 
   _toggleAll(checked) {
     this._selected.clear();
-    const units = Array.isArray(this._snapshot?.units) ? this._snapshot.units : [];
+    const units = this._units();
     if (checked) {
       for (const unit of units) {
         this._selected.add(`${unit.addr_out}-${unit.addr_in}`);
@@ -292,17 +296,6 @@ class ZhonghongVrfPanel extends HTMLElement {
 
   _displayName(unit) {
     return unit.display_name || unit.name || unit.address;
-  }
-
-  _modeText(unit) {
-    const modeName = MODE_LABELS[unit.mode] || unit.mode || "";
-    if (unit.is_on) {
-      return modeName || "--";
-    }
-    if (modeName) {
-      return `关机（${modeName}）`;
-    }
-    return "关机";
   }
 
   _statusMeta(unit) {
@@ -438,7 +431,7 @@ class ZhonghongVrfPanel extends HTMLElement {
   }
 
   _syncSelectAllState() {
-    const units = Array.isArray(this._snapshot?.units) ? this._snapshot.units : [];
+    const units = this._units();
     const selectedCount = this._selected.size;
     const totalCount = units.length;
     const indeterminate = selectedCount > 0 && selectedCount < totalCount;
@@ -449,12 +442,13 @@ class ZhonghongVrfPanel extends HTMLElement {
   }
 
   _kpi(units) {
-    const running = units.filter((unit) => unit.is_on).length;
-    const faults = units.filter(
+    const list = Array.isArray(units) ? units : this._units();
+    const running = list.filter((unit) => unit.is_on).length;
+    const faults = list.filter(
       (unit) => unit.has_fault || asciiFaultActive(unit.ascii_fault)
     ).length;
-    const hydro = units.filter((unit) => unit.is_hydro).length;
-    return { running, faults, hydro, total: units.length };
+    const hydro = list.filter((unit) => unit.is_hydro).length;
+    return { running, faults, hydro, total: list.length };
   }
 
   _renderDrawer() {
@@ -956,7 +950,7 @@ class ZhonghongVrfPanel extends HTMLElement {
     this._pruneSelection();
     const snap = this._snapshot;
     const connected = snap?.gateway?.connected;
-    const units = snap?.units || [];
+    const units = this._units();
     const events = [...(snap?.events || [])].reverse().slice(0, 20);
     const frames = [...(snap?.frames || [])].reverse();
     const latestRx = frames.find((item) => item.direction === "rx") || frames[0];
@@ -1349,7 +1343,7 @@ class ZhonghongVrfPanel extends HTMLElement {
         return;
       }
       const selectedHydro = selectedOnly
-        ? (this._snapshot?.units || []).filter((unit) => {
+        ? this._units().filter((unit) => {
             const key = `${unit.addr_out}-${unit.addr_in}`;
             return unit.is_hydro && this._selected.has(key);
           })
@@ -1436,12 +1430,21 @@ class ZhonghongVrfPanel extends HTMLElement {
       this._expandedFault = key;
       this._scrollCatalogOnNextRender = true;
       this._prepareProgrammaticFaultSearch();
-      const match = (this._snapshot?.units || []).find((unit) => {
+      const match = this._units().find((unit) => {
         const unitCode = extractLetterCode(unit);
-        return unitCode === String(code).toUpperCase();
+        const unitFamily = unit?.fault_family || (unit?.is_hydro ? "hydro" : "vrf");
+        if (unitCode !== String(code).toUpperCase()) {
+          return false;
+        }
+        if (family === "central") {
+          return unit?.fault_family === "central";
+        }
+        return unitFamily === family;
       });
       if (match) {
         this._drawerKey = `${match.addr_out}-${match.addr_in}`;
+      } else {
+        this._drawerKey = "";
       }
       this._render();
       this._scrollDrawerIntoView();

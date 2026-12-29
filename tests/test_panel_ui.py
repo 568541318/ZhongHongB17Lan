@@ -45,3 +45,6 @@ def test_panel_keeps_websocket_controls_and_refresh_guards() -> None:
     assert 'typeof snapshot !== "object"' in source
     assert "Array.isArray(this._snapshot?.units)" in source
     assert "_faultHighlightKey" in source
+    assert "_units()" in source
+    assert "_modeText" not in source
+    assert 'this._drawerKey = ""' in source
