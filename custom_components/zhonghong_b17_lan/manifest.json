@@ -1,0 +1,14 @@
+{
+  "domain": "zhonghong_b17_lan",
+  "name": "ZhongHong B17 LAN",
+  "codeowners": ["@568541318"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "websocket_api"],
+  "documentation": "https://github.com/568541318/ZhongHongB17Lan",
+  "integration_type": "hub",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/568541318/ZhongHongB17Lan/issues",
+  "loggers": ["custom_components.zhonghong_b17_lan.zhong_hong_b17_hvac"],
+  "requirements": [],
+  "version": "2.0.0"
+}

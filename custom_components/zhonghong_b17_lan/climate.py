@@ -1,0 +1,206 @@
+"""Climate platform for Toshiba VRF indoor units."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from homeassistant.components.climate import (
+    ATTR_HVAC_MODE,
+    ClimateEntity,
+    ClimateEntityFeature,
+    HVACMode,
+)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .climate_maps import (
+    PROTOCOL_TO_FAN,
+    PROTOCOL_TO_HVAC,
+    protocol_fan_from_ha,
+    protocol_mode_from_hvac,
+)
+from .const import DOMAIN, SIGNAL_UNITS_CHANGED
+from .entity import ZhongHongUnitEntity
+from .faults import format_error_code_hex, has_fault, resolve_fault_description
+from .runtime import ZhongHongRuntime
+
+_LOGGER = logging.getLogger(__name__)
+
+MODE_TO_STATE = {
+    "AUTO": HVACMode.AUTO,
+    "COOL": HVACMode.COOL,
+    "HEAT": HVACMode.HEAT,
+    "DRY": HVACMode.DRY,
+    "FAN_ONLY": HVACMode.FAN_ONLY,
+}
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up climate entities for discovered indoor units."""
+    runtime: ZhongHongRuntime = hass.data[DOMAIN][entry.entry_id]
+    known: set[tuple[int, int]] = set()
+
+    @callback
+    def _add_new_units() -> None:
+        entities = []
+        for key, device in runtime.units.items():
+            if key in known:
+                continue
+            known.add(key)
+            entities.append(ZhongHongClimate(runtime, device))
+        if entities:
+            async_add_entities(entities)
+
+    _add_new_units()
+    entry.async_on_unload(
+        async_dispatcher_connect(
+            hass, f"{SIGNAL_UNITS_CHANGED}_{entry.entry_id}", _add_new_units
+        )
+    )
+
+
+class ZhongHongClimate(ZhongHongUnitEntity, ClimateEntity):
+    """Representation of a Toshiba VRF indoor unit."""
+
+    _attr_hvac_modes = [
+        HVACMode.AUTO,
+        HVACMode.COOL,
+        HVACMode.HEAT,
+        HVACMode.DRY,
+        HVACMode.FAN_ONLY,
+        HVACMode.OFF,
+    ]
+    _attr_supported_features = (
+        ClimateEntityFeature.TARGET_TEMPERATURE
+        | ClimateEntityFeature.FAN_MODE
+        | ClimateEntityFeature.TURN_OFF
+        | ClimateEntityFeature.TURN_ON
+    )
+    _attr_target_temperature_step = 1
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_name = None
+    _attr_translation_key = "indoor_unit"
+
+    def __init__(self, runtime: ZhongHongRuntime, device) -> None:
+        super().__init__(runtime, device)
+        self._attr_unique_id = (
+            f"{runtime.entry.entry_id}_climate_{device.addr_out}_{device.addr_in}"
+        )
+
+    @property
+    def hvac_mode(self) -> HVACMode | None:
+        if self._device.switch_status is None:
+            return None
+        if not self._device.is_on:
+            return HVACMode.OFF
+        operation = self._device.current_operation
+        if operation is None:
+            return None
+        if isinstance(operation, int):
+            return None
+        mapped = PROTOCOL_TO_HVAC.get(str(operation))
+        if mapped is None:
+            return MODE_TO_STATE.get(str(operation))
+        return HVACMode(mapped)
+
+    @property
+    def native_current_temperature(self) -> float | None:
+        value = self._device.current_temperature
+        if value is None:
+            return None
+        return float(value)
+
+    @property
+    def native_target_temperature(self) -> float | None:
+        value = self._device.target_temperature
+        if value is None:
+            return None
+        return float(value)
+
+    @property
+    def fan_mode(self) -> str | None:
+        current = self._device.current_fan_mode
+        if current is None:
+            return None
+        if isinstance(current, int):
+            return f"unknown_{current}"
+        return PROTOCOL_TO_FAN.get(str(current))
+
+    @property
+    def fan_modes(self) -> list[str]:
+        modes = []
+        for name in self._device.fan_list:
+            mapped = PROTOCOL_TO_FAN.get(name)
+            if mapped and mapped not in modes:
+                modes.append(mapped)
+        return modes
+
+    @property
+    def min_temp(self) -> float:
+        value = self._device.min_temp
+        return 16.0 if value is None else float(value)
+
+    @property
+    def max_temp(self) -> float:
+        value = self._device.max_temp
+        return 30.0 if value is None else float(value)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        error_code = self._device.error_code
+        return {
+            "error_code": error_code,
+            "error_code_hex": format_error_code_hex(error_code),
+            "has_fault": has_fault(error_code),
+            "fault_description": resolve_fault_description(
+                error_code, self.runtime.fault_mapping, self._device.ascii_fault
+            ),
+            "addr_out": self._device.addr_out,
+            "addr_in": self._device.addr_in,
+        }
+
+    async def async_turn_on(self) -> None:
+        await self.hass.async_add_executor_job(self._device.turn_on)
+
+    async def async_turn_off(self) -> None:
+        await self.hass.async_add_executor_job(self._device.turn_off)
+
+    async def async_set_temperature(self, **kwargs: Any) -> None:
+        temperature = kwargs.get(ATTR_TEMPERATURE)
+        if temperature is not None:
+            await self.hass.async_add_executor_job(
+                self._device.set_temperature, temperature
+            )
+        operation_mode = kwargs.get(ATTR_HVAC_MODE)
+        if operation_mode is not None:
+            await self.async_set_hvac_mode(operation_mode)
+
+    async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
+        if hvac_mode == HVACMode.OFF:
+            if self._device.is_on:
+                await self.async_turn_off()
+            return
+        if not self._device.is_on:
+            await self.async_turn_on()
+        protocol_mode = protocol_mode_from_hvac(str(hvac_mode))
+        if protocol_mode is None:
+            _LOGGER.error("Unsupported HVAC mode: %s", hvac_mode)
+            return
+        await self.hass.async_add_executor_job(
+            self._device.set_operation_mode, protocol_mode
+        )
+
+    async def async_set_fan_mode(self, fan_mode: str) -> None:
+        mapped_mode = protocol_fan_from_ha(fan_mode)
+        if mapped_mode is None:
+            _LOGGER.error("Unsupported fan mode: %s", fan_mode)
+            return
+        await self.hass.async_add_executor_job(self._device.set_fan_mode, mapped_mode)

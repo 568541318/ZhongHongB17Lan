@@ -1,0 +1,189 @@
+"""WebSocket API for the Scheme C VRF management panel."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import voluptuous as vol
+from homeassistant.components import websocket_api
+from homeassistant.core import HomeAssistant, callback
+
+from .climate_maps import protocol_fan_from_ha, protocol_mode_from_hvac
+from .const import CONF_FAULT_MAPPING, DOMAIN
+from .faults import parse_fault_mapping, serialize_fault_mapping
+from .runtime import ZhongHongRuntime
+
+WS_PREFIX = DOMAIN
+
+
+def _get_runtime(hass: HomeAssistant, entry_id: str | None) -> ZhongHongRuntime | None:
+    entries = {
+        key: value
+        for key, value in hass.data.get(DOMAIN, {}).items()
+        if isinstance(value, ZhongHongRuntime)
+    }
+    if entry_id:
+        return entries.get(entry_id)
+    if not entries:
+        return None
+    return next(iter(entries.values()))
+
+
+@callback
+def async_register_websocket_api(hass: HomeAssistant) -> None:
+    """Register websocket commands once."""
+    domain_data = hass.data.setdefault(DOMAIN, {})
+    if domain_data.get("websocket_registered"):
+        return
+    websocket_api.async_register_command(hass, ws_snapshot)
+    websocket_api.async_register_command(hass, ws_refresh)
+    websocket_api.async_register_command(hass, ws_rescan)
+    websocket_api.async_register_command(hass, ws_batch_control)
+    websocket_api.async_register_command(hass, ws_save_fault_mapping)
+    domain_data["websocket_registered"] = True
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{WS_PREFIX}/snapshot",
+        vol.Optional("entry_id"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_snapshot(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    runtime = _get_runtime(hass, msg.get("entry_id"))
+    if runtime is None:
+        connection.send_error(msg["id"], "not_found", "Integration is not loaded")
+        return
+    connection.send_result(msg["id"], runtime.snapshot())
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{WS_PREFIX}/refresh",
+        vol.Optional("entry_id"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_refresh(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    runtime = _get_runtime(hass, msg.get("entry_id"))
+    if runtime is None:
+        connection.send_error(msg["id"], "not_found", "Integration is not loaded")
+        return
+    await runtime.async_refresh()
+    connection.send_result(msg["id"], runtime.snapshot())
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{WS_PREFIX}/rescan",
+        vol.Optional("entry_id"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_rescan(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    runtime = _get_runtime(hass, msg.get("entry_id"))
+    if runtime is None:
+        connection.send_error(msg["id"], "not_found", "Integration is not loaded")
+        return
+    await runtime.async_rescan()
+    connection.send_result(msg["id"], runtime.snapshot())
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{WS_PREFIX}/batch_control",
+        vol.Optional("entry_id"): str,
+        vol.Required("action"): vol.In(["all_on", "all_off", "set_selected", "unit"]),
+        vol.Optional("units"): [
+            {
+                vol.Required("addr_out"): int,
+                vol.Required("addr_in"): int,
+            }
+        ],
+        vol.Optional("hvac_mode"): str,
+        vol.Optional("temperature"): vol.Coerce(float),
+        vol.Optional("fan_mode"): str,
+        vol.Optional("turn_on"): bool,
+        vol.Optional("addr_out"): int,
+        vol.Optional("addr_in"): int,
+    }
+)
+@websocket_api.async_response
+async def ws_batch_control(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    runtime = _get_runtime(hass, msg.get("entry_id"))
+    if runtime is None:
+        connection.send_error(msg["id"], "not_found", "Integration is not loaded")
+        return
+
+    action = msg["action"]
+    targets = []
+    if action in ("all_on", "all_off"):
+        targets = list(runtime.units.values())
+    elif action == "unit":
+        device = runtime.units.get((msg.get("addr_out"), msg.get("addr_in")))
+        if device is None:
+            connection.send_error(msg["id"], "not_found", "Indoor unit not found")
+            return
+        targets = [device]
+    else:
+        for item in msg.get("units") or []:
+            device = runtime.units.get((item["addr_out"], item["addr_in"]))
+            if device is not None:
+                targets.append(device)
+
+    def _apply() -> None:
+        for device in targets:
+            if action == "all_on" or msg.get("turn_on") is True:
+                device.turn_on()
+            elif action == "all_off" or msg.get("turn_on") is False:
+                device.turn_off()
+            mode = msg.get("hvac_mode")
+            if mode and str(mode).lower() != "off":
+                protocol_mode = protocol_mode_from_hvac(str(mode))
+                if protocol_mode is None:
+                    continue
+                if not device.is_on:
+                    device.turn_on()
+                device.set_operation_mode(protocol_mode)
+            if msg.get("temperature") is not None:
+                device.set_temperature(msg["temperature"])
+            fan_mode = msg.get("fan_mode")
+            if fan_mode:
+                protocol_fan = protocol_fan_from_ha(str(fan_mode))
+                if protocol_fan is not None:
+                    device.set_fan_mode(protocol_fan)
+
+    await hass.async_add_executor_job(_apply)
+    await runtime.async_refresh()
+    connection.send_result(msg["id"], runtime.snapshot())
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{WS_PREFIX}/save_fault_mapping",
+        vol.Optional("entry_id"): str,
+        vol.Required("mapping"): vol.Any(str, dict),
+    }
+)
+@websocket_api.async_response
+async def ws_save_fault_mapping(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    runtime = _get_runtime(hass, msg.get("entry_id"))
+    if runtime is None:
+        connection.send_error(msg["id"], "not_found", "Integration is not loaded")
+        return
+    parsed = parse_fault_mapping(msg["mapping"])
+    options = dict(runtime.entry.options)
+    options[CONF_FAULT_MAPPING] = serialize_fault_mapping(parsed)
+    hass.config_entries.async_update_entry(runtime.entry, options=options)
+    connection.send_result(msg["id"], {"fault_mapping": options[CONF_FAULT_MAPPING]})

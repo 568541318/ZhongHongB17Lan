@@ -1,0 +1,41 @@
+"""Constants for the ZhongHong B17 LAN integration."""
+
+from __future__ import annotations
+
+DOMAIN = "zhonghong_b17_lan"
+MANUFACTURER = "ZhongHong"
+GATEWAY_MODEL = "B17"
+INDOOR_MODEL = "Toshiba VRF Indoor"
+
+CONF_GATEWAY_ADDRESS = "gateway_address"
+CONF_SCAN_INTERVAL = "scan_interval"
+CONF_ENABLE_ASCII_FAULT_QUERY = "enable_ascii_fault_query"
+CONF_FAULT_MAPPING = "fault_mapping"
+CONF_ENABLE_PANEL = "enable_panel"
+
+DEFAULT_PORT = 9999
+DEFAULT_GATEWAY_ADDRESS = 1
+DEFAULT_SCAN_INTERVAL = 60
+DEFAULT_ENABLE_ASCII_FAULT_QUERY = False
+DEFAULT_ENABLE_PANEL = True
+
+PLATFORMS = ["climate", "binary_sensor", "sensor", "button"]
+
+PANEL_URL_PATH = "zhonghong-vrf"
+PANEL_TITLE = "东芝空调管理"
+PANEL_ICON = "mdi:air-conditioner"
+PANEL_JS_PATH = "/zhonghong_b17_lan/zhonghong-vrf-panel.js"
+PANEL_ELEMENT = "zhonghong-vrf-panel"
+
+SIGNAL_UNITS_CHANGED = f"{DOMAIN}_units_changed"
+
+RELOAD_OPTION_KEYS = (
+    CONF_SCAN_INTERVAL,
+    CONF_ENABLE_ASCII_FAULT_QUERY,
+    CONF_ENABLE_PANEL,
+)
+
+
+def options_require_reload(old: dict, new: dict) -> bool:
+    """Return True when option changes need a full config-entry reload."""
+    return any(old.get(key) != new.get(key) for key in RELOAD_OPTION_KEYS)
