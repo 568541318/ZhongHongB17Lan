@@ -20,6 +20,14 @@
 - Panel **保存** button in the fault-mapping row no longer wraps onto two lines.
 - Fault column now shows `ascii_fault`, `fault_description`, and the built-in `0xFF` communication-loss text instead of only `0x00 正常` / `0xNN 故障`.
 
+### Fixed after audit
+
+- Climate `min_temp` / `max_temp` stay live properties so a hydro unit can accept 45°C after auto-detect or a type switch.
+- Registry listeners ignore unrelated HA devices/entities/areas and always unsubscribe on unload or failed setup.
+- Climate entity `area_id` now overrides the parent device area.
+- Panel 5-second refresh keeps search text, mapping drafts, focus, drawer, checkboxes, and filter pills.
+- Batch cool reports skipped hydro addresses. VRF `F11` and `L07` resolve separately from the hydro table.
+
 ### Compatibility
 
 - No unique ID, device identifier, or existing snapshot field was removed. HACS can upgrade v2.0.0 to v2.1.0 without reconfiguration.

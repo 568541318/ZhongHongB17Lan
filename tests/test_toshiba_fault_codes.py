@@ -27,6 +27,18 @@ def test_f10_differs_between_hydro_and_vrf() -> None:
     assert hydro["name"] != vrf["name"]
 
 
+def test_split_codes_differ_and_are_case_insensitive() -> None:
+    for code in ("F11", "L07", "L09"):
+        hydro = lookup_fault(f" {code.lower()} ", "hydro")
+        vrf = lookup_fault(code.lower(), "vrf")
+        assert hydro is not None and vrf is not None
+        assert hydro["name"] != vrf["name"]
+    hydro_f14 = lookup_fault("f14", "hydro")
+    assert hydro_f14 is not None
+    assert "TTW" in hydro_f14["name"]
+    assert lookup_fault("F14", "vrf") is None
+
+
 def test_p10_and_e04_on_vrf() -> None:
     p10 = resolve_fault_details(None, ascii_code="P10", family="vrf")
     e04 = resolve_fault_details(None, ascii_code="E04", family="vrf")
@@ -38,8 +50,13 @@ def test_p10_and_e04_on_vrf() -> None:
 def test_ff_is_gateway_comm_loss() -> None:
     details = resolve_fault_details(0xFF, family="vrf")
     assert details["fault_meaning"] == "网关与空调通信超时/失联"
+    assert "通信失联" in (details["fault_description"] or "")
     assert "15 分钟" in (details["fault_description"] or "")
+    assert details["fault_code_ascii"] is None
     assert resolve_fault_description(0xFF) == details["fault_description"]
+    from faults import has_fault
+
+    assert has_fault(0xFF) is True
 
 
 def test_unknown_code_stays_unknown_and_does_not_guess_letter() -> None:

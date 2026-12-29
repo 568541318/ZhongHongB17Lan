@@ -83,6 +83,13 @@ def serialize_unit_types(mapping: dict[str, str]) -> dict[str, str]:
     }
 
 
+def serialize_unit_types_text(mapping: dict[str, str]) -> str:
+    """Return address=type lines for the Options Flow text field."""
+    return "\n".join(
+        f"{address}={kind}" for address, kind in serialize_unit_types(mapping).items()
+    )
+
+
 def _normalize_address_key(raw: Any) -> str | None:
     text = str(raw or "").strip().replace("_", "-")
     if not text:

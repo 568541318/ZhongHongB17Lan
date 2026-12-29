@@ -37,6 +37,7 @@ from .const import (
 from .faults import parse_fault_mapping, resolve_fault_details
 from .names import (
     fallback_unit_name,
+    registry_event_is_relevant,
     resolve_unit_identity,
     subscribe_registry_updates,
 )
@@ -244,10 +245,10 @@ class ZhongHongRuntime:
                     break
         area = None
         area_id = None
-        if device is not None:
-            area_id = device.area_id
-        if not area_id and climate_entity is not None:
+        if climate_entity is not None and climate_entity.area_id:
             area_id = climate_entity.area_id
+        elif device is not None:
+            area_id = device.area_id
         if area_id:
             area = area_reg.async_get_area(area_id)
         return resolve_unit_identity(
@@ -258,8 +259,45 @@ class ZhongHongRuntime:
             area=area,
         )
 
+    def _registry_watch_ids(self) -> tuple[set[str], set[str], set[str]]:
+        device_ids: set[str] = set()
+        entity_ids: set[str] = set()
+        area_ids: set[str] = set()
+        device_reg = dr.async_get(self.hass)
+        entity_reg = er.async_get(self.hass)
+        identifiers = [self.gateway_identifier]
+        identifiers.extend(
+            self.unit_identifier(addr_out, addr_in) for addr_out, addr_in in self.units
+        )
+        for identifier in identifiers:
+            device = device_reg.async_get_device(identifiers={identifier})
+            if device is None:
+                continue
+            device_ids.add(device.id)
+            if device.area_id:
+                area_ids.add(device.area_id)
+            for entry in er.async_entries_for_device(entity_reg, device.id):
+                entity_ids.add(entry.entity_id)
+                if entry.area_id:
+                    area_ids.add(entry.area_id)
+        if self.gateway_device_id:
+            device_ids.add(self.gateway_device_id)
+        return device_ids, entity_ids, area_ids
+
     @callback
-    def _on_registry_updated(self, _event: Any) -> None:
+    def _on_registry_updated(self, event: Any) -> None:
+        event_type = getattr(event, "event_type", "") or ""
+        event_data = getattr(event, "data", None) or {}
+        device_ids, entity_ids, area_ids = self._registry_watch_ids()
+        if not registry_event_is_relevant(
+            event_type,
+            event_data,
+            device_ids=device_ids,
+            entity_ids=entity_ids,
+            area_ids=area_ids,
+            config_entry_id=self.entry.entry_id,
+        ):
+            return
         self._async_notify()
 
     def async_start_registry_listeners(self) -> None:

@@ -73,11 +73,12 @@ def resolve_unit_identity(
         entity_customized=climate_entity is not None and entity_name is not None,
         device_name=getattr(device, "name", None) if device else None,
     )
+    # HA entity area_id overrides the parent device area when set.
     area_id = None
-    if device is not None:
-        area_id = getattr(device, "area_id", None)
-    if not area_id and climate_entity is not None:
+    if climate_entity is not None:
         area_id = getattr(climate_entity, "area_id", None)
+    if not area_id and device is not None:
+        area_id = getattr(device, "area_id", None)
     area_name = getattr(area, "name", None) if area is not None else None
     device_id = getattr(device, "id", None) if device is not None else None
     return {
@@ -87,6 +88,31 @@ def resolve_unit_identity(
         "area_name": _clean(area_name),
         "device_id": device_id,
     }
+
+
+def registry_event_is_relevant(
+    event_type: str,
+    event_data: dict[str, Any] | None,
+    *,
+    device_ids: set[str],
+    entity_ids: set[str],
+    area_ids: set[str],
+    config_entry_id: str | None = None,
+) -> bool:
+    """Return True when a registry event can change this integration's labels."""
+    data = event_data or {}
+    if event_type == "device_registry_updated":
+        device_id = data.get("device_id")
+        return bool(device_id and device_id in device_ids)
+    if event_type == "entity_registry_updated":
+        entity_id = data.get("entity_id") or data.get("old_entity_id")
+        if entity_id and entity_id in entity_ids:
+            return True
+        return bool(config_entry_id and data.get("config_entry_id") == config_entry_id)
+    if event_type == "area_registry_updated":
+        area_id = data.get("area_id")
+        return bool(area_id and area_id in area_ids)
+    return False
 
 
 def subscribe_registry_updates(

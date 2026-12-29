@@ -175,12 +175,22 @@ async def ws_batch_control(
                 targets.append(device)
 
     skip_hydro = bool(msg.get("skip_hydro", True))
+    requested = list(targets)
     targets = runtime.filter_batch_targets(
         targets,
         hvac_mode=msg.get("hvac_mode"),
         explicitly_selected=explicitly_selected,
         skip_hydro=skip_hydro,
     )
+    skipped_hydro = [
+        {
+            "addr_out": device.addr_out,
+            "addr_in": device.addr_in,
+            "address": f"{device.addr_out:02d}-{device.addr_in:02d}",
+        }
+        for device in requested
+        if device not in targets and runtime.is_hydro_unit(device)
+    ]
 
     def _apply() -> None:
         for device in targets:
@@ -206,7 +216,9 @@ async def ws_batch_control(
 
     await hass.async_add_executor_job(_apply)
     await runtime.async_refresh()
-    connection.send_result(msg["id"], runtime.snapshot())
+    result = runtime.snapshot()
+    result["skipped_hydro"] = skipped_hydro
+    connection.send_result(msg["id"], result)
 
 
 @websocket_api.websocket_command(

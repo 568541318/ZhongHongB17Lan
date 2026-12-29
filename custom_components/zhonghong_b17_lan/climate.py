@@ -145,11 +145,13 @@ class ZhongHongClimate(ZhongHongUnitEntity, ClimateEntity):
 
     @property
     def min_temp(self) -> float:
+        # Override HA's cached_property so hydro/indoor limits can change live.
         low, _high = self.runtime.unit_temp_range(self._device)
         return low
 
     @property
     def max_temp(self) -> float:
+        # Override HA's cached_property so a hydro unit can accept >30°C.
         _low, high = self.runtime.unit_temp_range(self._device)
         return high
 

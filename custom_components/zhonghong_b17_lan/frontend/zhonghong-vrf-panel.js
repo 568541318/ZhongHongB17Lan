@@ -64,6 +64,8 @@ class ZhonghongVrfPanel extends HTMLElement {
     this._drawerKey = "";
     this._faultQuery = "";
     this._faultFamily = "all";
+    this._mapCodeDraft = "";
+    this._mapLabelDraft = "";
   }
 
   set hass(hass) {
@@ -231,7 +233,9 @@ class ZhonghongVrfPanel extends HTMLElement {
     const meaning =
       unit.fault_meaning ||
       unit.fault_description ||
-      (unit.error_code === 255 ? "网关与空调通信超时/失联" : "");
+      (unit.error_code === 255 || unit.error_code_hex === "0xFF"
+        ? "网关与空调通信超时/失联"
+        : "");
     if (meaning && meaning !== "正常") {
       parts.push(meaning);
     } else if (unit.has_fault) {
@@ -308,7 +312,84 @@ class ZhonghongVrfPanel extends HTMLElement {
     `;
   }
 
+  _captureUiState() {
+    const root = this.shadowRoot;
+    if (!root) {
+      return null;
+    }
+    const search = root.getElementById("fault-search");
+    const mapCode = root.getElementById("map-code");
+    const mapLabel = root.getElementById("map-label");
+    const mapAll = root.getElementById("map-all");
+    if (search) {
+      this._faultQuery = search.value;
+    }
+    if (mapCode) {
+      this._mapCodeDraft = mapCode.value;
+    }
+    if (mapLabel) {
+      this._mapLabelDraft = mapLabel.value;
+    }
+    if (mapAll) {
+      this._mappingDraft = mapAll.value;
+    }
+    const active = root.activeElement;
+    if (!active) {
+      return null;
+    }
+    return {
+      id: active.id || "",
+      key: active.dataset?.key || "",
+      out: active.dataset?.out || "",
+      in: active.dataset?.in || "",
+      tag: active.tagName,
+      start: typeof active.selectionStart === "number" ? active.selectionStart : null,
+      end: typeof active.selectionEnd === "number" ? active.selectionEnd : null,
+    };
+  }
+
+  _restoreUiState(state) {
+    const root = this.shadowRoot;
+    const search = root.getElementById("fault-search");
+    if (search) {
+      search.value = this._faultQuery;
+    }
+    const mapCode = root.getElementById("map-code");
+    if (mapCode) {
+      mapCode.value = this._mapCodeDraft || "";
+    }
+    const mapLabel = root.getElementById("map-label");
+    if (mapLabel) {
+      mapLabel.value = this._mapLabelDraft || "";
+    }
+    const mapAll = root.getElementById("map-all");
+    if (mapAll) {
+      mapAll.value = this._mappingDraft || "";
+    }
+    if (!state) {
+      return;
+    }
+    let active = null;
+    if (state.id) {
+      active = root.getElementById(state.id);
+    } else if (state.key) {
+      active = root.querySelector(`input.unit-select[data-key="${CSS.escape(state.key)}"]`);
+    } else if (state.out && state.in) {
+      active = root.querySelector(
+        `${state.tag === "SELECT" ? "select" : "button"}[data-out="${CSS.escape(state.out)}"][data-in="${CSS.escape(state.in)}"]`
+      );
+    }
+    if (!active) {
+      return;
+    }
+    active.focus();
+    if (state.start != null && typeof active.setSelectionRange === "function") {
+      active.setSelectionRange(state.start, state.end ?? state.start);
+    }
+  }
+
   _render() {
+    const uiState = this._captureUiState();
     const snap = this._snapshot;
     const connected = snap?.gateway?.connected;
     const units = snap?.units || [];
@@ -523,9 +604,9 @@ class ZhonghongVrfPanel extends HTMLElement {
                 <div>故障码映射 (Byte.11)</div>
               </div>
               <div class="map-row">
-                <input type="text" id="map-code" placeholder="0x1A" style="max-width:90px; flex:0 0 90px;">
+                <input type="text" id="map-code" placeholder="0x1A" style="max-width:90px; flex:0 0 90px;" value="${escapeHtml(this._mapCodeDraft)}">
                 <span>→</span>
-                <input type="text" id="map-label" placeholder="东芝实机故障说明">
+                <input type="text" id="map-label" placeholder="东芝实机故障说明" value="${escapeHtml(this._mapLabelDraft)}">
                 <button data-act="add_map">保存</button>
               </div>
               <textarea id="map-all" placeholder="0x1A=排水泵异常">${escapeHtml(this._mappingDraft)}</textarea>
@@ -557,15 +638,25 @@ class ZhonghongVrfPanel extends HTMLElement {
       search.addEventListener("input", () => {
         this._faultQuery = search.value;
         this._render();
-        const again = this.shadowRoot.getElementById("fault-search");
-        if (again) {
-          again.focus();
-          again.setSelectionRange(again.value.length, again.value.length);
-        }
+      });
+    }
+    const mapCode = this.shadowRoot.getElementById("map-code");
+    if (mapCode) {
+      mapCode.addEventListener("input", () => {
+        this._mapCodeDraft = mapCode.value;
+      });
+    }
+    const mapLabel = this.shadowRoot.getElementById("map-label");
+    if (mapLabel) {
+      mapLabel.addEventListener("input", () => {
+        this._mapLabelDraft = mapLabel.value;
       });
     }
     const mapAll = this.shadowRoot.getElementById("map-all");
     if (mapAll) {
+      mapAll.addEventListener("input", () => {
+        this._mappingDraft = mapAll.value;
+      });
       mapAll.addEventListener("change", () => {
         this._mappingDraft = mapAll.value;
         this._run(() =>
@@ -573,6 +664,7 @@ class ZhonghongVrfPanel extends HTMLElement {
         );
       });
     }
+    this._restoreUiState(uiState);
   }
 
   _unitRow(unit) {
@@ -684,16 +776,22 @@ class ZhonghongVrfPanel extends HTMLElement {
       } else if (!units.length) {
         this._notice = "批量制冷 25°C 已默认跳过水模块。若要包含水模块，请先勾选对应行。";
       }
-      await this._run(() =>
-        this._call("zhonghong_b17_lan/batch_control", {
+      await this._run(async () => {
+        const result = await this._call("zhonghong_b17_lan/batch_control", {
           action: units.length ? "set_selected" : "all_on",
           units,
           hvac_mode: "cool",
           temperature: 25,
           turn_on: true,
           skip_hydro: units.length === 0,
-        })
-      );
+        });
+        const skipped = result?.skipped_hydro || [];
+        if (skipped.length) {
+          const labels = skipped.map((item) => item.address).join("、");
+          this._notice = `批量制冷 25°C 已跳过水模块 ${labels}。若要包含水模块，请先勾选对应行。`;
+        }
+        return result;
+      });
       return;
     }
     if (act === "toggle") {
@@ -745,6 +843,8 @@ class ZhonghongVrfPanel extends HTMLElement {
       }
       const next = `${this._mappingDraft ? `${this._mappingDraft}\n` : ""}${code}=${label}`;
       this._mappingDraft = next;
+      this._mapCodeDraft = "";
+      this._mapLabelDraft = "";
       await this._run(() =>
         this._call("zhonghong_b17_lan/save_fault_mapping", { mapping: next })
       );

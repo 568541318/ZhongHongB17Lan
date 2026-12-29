@@ -49,6 +49,7 @@ from .unit_types import (
     configured_unit_type,
     parse_unit_types,
     serialize_unit_types,
+    serialize_unit_types_text,
     unit_address_key,
 )
 from .zhong_hong_b17_hvac.hub import ZhongHongGateway
@@ -257,7 +258,7 @@ class ZhongHongOptionsFlow(OptionsFlow):
             schema_dict[
                 vol.Optional(
                     CONF_UNIT_TYPES,
-                    default="",
+                    default=serialize_unit_types_text(stored_types),
                 )
             ] = TextSelector(
                 TextSelectorConfig(multiline=True, type=TextSelectorType.TEXT)
