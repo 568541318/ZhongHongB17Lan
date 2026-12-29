@@ -97,6 +97,8 @@ class ZhonghongVrfPanel extends HTMLElement {
     this._highlightFault = "";
     this._connOpen = true;
     this._hexOpen = false;
+    this._catalogScrollTop = 0;
+    this._scrollCatalogOnNextRender = false;
   }
 
   set hass(hass) {
@@ -150,6 +152,18 @@ class ZhonghongVrfPanel extends HTMLElement {
     this._snapshot = snapshot;
     if (!this._mappingDraftDirty) {
       this._mappingDraft = this._mappingText(snapshot.fault_mapping || {});
+    }
+    this._pruneSelection();
+  }
+
+  _pruneSelection() {
+    const keys = new Set(
+      (this._snapshot?.units || []).map((unit) => `${unit.addr_out}-${unit.addr_in}`)
+    );
+    for (const key of [...this._selected]) {
+      if (!keys.has(key)) {
+        this._selected.delete(key);
+      }
     }
   }
 
@@ -418,7 +432,8 @@ class ZhonghongVrfPanel extends HTMLElement {
     const mapAll = root.getElementById("map-all");
     const conn = root.getElementById("conn-details");
     const hex = root.getElementById("hex-details");
-    if (search) {
+    const catalog = root.querySelector(".catalog");
+    if (search && root.activeElement === search) {
       this._faultQuery = search.value;
     }
     if (mapCode) {
@@ -427,8 +442,11 @@ class ZhonghongVrfPanel extends HTMLElement {
     if (mapLabel) {
       this._mapLabelDraft = mapLabel.value;
     }
-    if (mapAll) {
+    if (mapAll && this._mappingDraftDirty) {
       this._mappingDraft = mapAll.value;
+    }
+    if (catalog) {
+      this._catalogScrollTop = catalog.scrollTop;
     }
     if (conn) {
       this._connOpen = conn.open;
@@ -446,6 +464,7 @@ class ZhonghongVrfPanel extends HTMLElement {
       out: active.dataset?.out || "",
       in: active.dataset?.in || "",
       act: active.dataset?.act || "",
+      scope: active.dataset?.scope || "",
       tag: active.tagName,
       start: typeof active.selectionStart === "number" ? active.selectionStart : null,
       end: typeof active.selectionEnd === "number" ? active.selectionEnd : null,
@@ -483,7 +502,10 @@ class ZhonghongVrfPanel extends HTMLElement {
         `${state.tag === "SELECT" ? "select" : "button"}[data-out="${CSS.escape(state.out)}"][data-in="${CSS.escape(state.in)}"]`
       );
     } else if (state.act) {
-      active = root.querySelector(`[data-act="${CSS.escape(state.act)}"]`);
+      const scope = state.scope
+        ? `[data-scope="${CSS.escape(state.scope)}"]`
+        : "";
+      active = root.querySelector(`[data-act="${CSS.escape(state.act)}"]${scope}`);
     }
     if (!active) {
       return;
@@ -628,7 +650,15 @@ class ZhonghongVrfPanel extends HTMLElement {
       tbody tr.running { background: color-mix(in srgb, var(--zh-primary) 4%, transparent); }
       tbody tr.fault-row { background: color-mix(in srgb, var(--zh-error) 8%, transparent); }
       th { color: var(--zh-muted); font-weight: 650; white-space: nowrap; font-size: 12px; }
-      .col-check { width: 32px; padding-left: 2px; padding-right: 4px; }
+      .col-check { width: 40px; padding: 0; }
+      .check-hit {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 40px; height: 40px; cursor: pointer;
+      }
+      .mobile-select-all {
+        display: none; align-items: center; gap: 4px;
+        min-height: 40px; margin: 0 0 8px; color: var(--zh-muted); font-size: 13px;
+      }
       .col-room { min-width: 120px; }
       .col-status, .col-temps, .col-fan, .col-fault, .col-ops { white-space: nowrap; }
       .room-name { display: block; font-weight: 700; }
@@ -826,6 +856,8 @@ class ZhonghongVrfPanel extends HTMLElement {
           gap: 10px; padding: 8px 0; border-bottom: 0; white-space: normal;
         }
         td.col-check { width: auto; padding: 0 0 4px; justify-content: flex-start; }
+        .mobile-select-all { display: inline-flex; }
+        .check-hit { width: 40px; height: 40px; }
         td[data-label]::before {
           content: attr(data-label); color: var(--zh-muted); font-weight: 650; flex: 0 0 auto;
         }
@@ -842,6 +874,7 @@ class ZhonghongVrfPanel extends HTMLElement {
 
   _render() {
     const uiState = this._captureUiState();
+    this._pruneSelection();
     const snap = this._snapshot;
     const connected = snap?.gateway?.connected;
     const units = snap?.units || [];
@@ -873,7 +906,7 @@ class ZhonghongVrfPanel extends HTMLElement {
           <div class="toolbar">
             <div class="cluster daily">
               <button data-act="all_off" ${this._busy ? "disabled" : ""}>一键全关</button>
-              <button class="soft" data-act="batch_cool" ${this._busy ? "disabled" : ""}>批量制冷 25°C</button>
+              <button class="soft" data-act="batch_cool_all" data-scope="toolbar" ${this._busy ? "disabled" : ""}>批量制冷 25°C</button>
               <button class="soft-warn" data-act="all_on" ${this._busy ? "disabled" : ""}>一键全开</button>
             </div>
             <div class="cluster diag">
@@ -896,7 +929,7 @@ class ZhonghongVrfPanel extends HTMLElement {
         <div class="grid">
           <section class="card matrix-card">
             <div class="card-head">
-              <h2>室内机与水模块状态矩阵</h2>
+              <h2>室内机与水模块状态</h2>
               <button class="ghost" data-act="toggle_type_config">${this._typeConfigMode ? "完成配置" : "配置设备类型"}</button>
             </div>
             ${
@@ -905,16 +938,20 @@ class ZhonghongVrfPanel extends HTMLElement {
                     <span class="count">已选 ${selectedCount} 台</span>
                     <button data-act="selected_on" ${this._busy ? "disabled" : ""}>批量开启</button>
                     <button data-act="selected_off" ${this._busy ? "disabled" : ""}>批量关闭</button>
-                    <button class="soft" data-act="batch_cool" ${this._busy ? "disabled" : ""}>批量制冷 25°C</button>
+                    <button class="soft" data-act="batch_cool_selected" data-scope="batch" ${this._busy ? "disabled" : ""}>批量制冷 25°C</button>
                     <button class="ghost" data-act="clear_selection">取消选择</button>
                   </div>`
                 : ""
             }
+            <label class="mobile-select-all">
+              <span class="check-hit"><input type="checkbox" data-act="select_all" data-scope="mobile" ${allSelected ? "checked" : ""}></span>
+              全选
+            </label>
             <div class="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th class="col-check"><input type="checkbox" data-act="select_all" ${allSelected ? "checked" : ""}></th>
+                    <th class="col-check"><label class="check-hit"><input type="checkbox" data-act="select_all" data-scope="header" ${allSelected ? "checked" : ""}></label></th>
                     <th class="col-room">房间</th>
                     <th class="col-status">运行状态</th>
                     <th class="col-temps">设定/室温</th>
@@ -1072,8 +1109,12 @@ class ZhonghongVrfPanel extends HTMLElement {
       });
     }
     this._restoreUiState(uiState);
-    if (this._highlightFault) {
+    const catalogEl = this.shadowRoot.querySelector(".catalog");
+    if (this._scrollCatalogOnNextRender) {
       this._scrollHighlightIntoView();
+      this._scrollCatalogOnNextRender = false;
+    } else if (catalogEl) {
+      catalogEl.scrollTop = this._catalogScrollTop;
     }
   }
 
@@ -1090,7 +1131,7 @@ class ZhonghongVrfPanel extends HTMLElement {
     const meta = [unit.area_name, unit.address].filter(Boolean).join(" · ");
     return `
       <tr class="${fault ? "fault-row" : unit.is_on ? "running" : ""}">
-        <td class="col-check"><input class="unit-select" type="checkbox" data-key="${escapeHtml(key)}" ${this._selected.has(key) ? "checked" : ""}></td>
+        <td class="col-check"><label class="check-hit"><input class="unit-select" type="checkbox" data-key="${escapeHtml(key)}" ${this._selected.has(key) ? "checked" : ""}></label></td>
         <td class="col-room">
           <span class="room-name">${escapeHtml(this._displayName(unit))}</span>
           <span class="room-meta">${escapeHtml(meta)}</span>
@@ -1222,12 +1263,18 @@ class ZhonghongVrfPanel extends HTMLElement {
       }
       return;
     }
-    if (act === "batch_cool") {
-      const units = this._selectedUnits();
-      const selectedHydro = (this._snapshot?.units || []).filter((unit) => {
-        const key = `${unit.addr_out}-${unit.addr_in}`;
-        return unit.is_hydro && this._selected.has(key);
-      });
+    if (act === "batch_cool_all" || act === "batch_cool_selected") {
+      const selectedOnly = act === "batch_cool_selected";
+      const units = selectedOnly ? this._selectedUnits() : [];
+      if (selectedOnly && !units.length) {
+        return;
+      }
+      const selectedHydro = selectedOnly
+        ? (this._snapshot?.units || []).filter((unit) => {
+            const key = `${unit.addr_out}-${unit.addr_in}`;
+            return unit.is_hydro && this._selected.has(key);
+          })
+        : [];
       if (selectedHydro.length) {
         const names = selectedHydro.map((unit) => this._displayName(unit)).join("、");
         const confirmed = window.confirm(
@@ -1236,17 +1283,17 @@ class ZhonghongVrfPanel extends HTMLElement {
         if (!confirmed) {
           return;
         }
-      } else if (!units.length) {
+      } else if (!selectedOnly) {
         this._notice = "批量制冷 25°C 已默认跳过水模块。若要包含水模块，请先勾选对应行。";
       }
       await this._run(async () => {
         const result = await this._call("zhonghong_b17_lan/batch_control", {
-          action: units.length ? "set_selected" : "all_on",
+          action: selectedOnly ? "set_selected" : "all_on",
           units,
           hvac_mode: "cool",
           temperature: 25,
           turn_on: true,
-          skip_hydro: units.length === 0,
+          skip_hydro: !selectedOnly,
         });
         const skipped = result?.skipped_hydro || [];
         if (skipped.length) {
@@ -1277,10 +1324,12 @@ class ZhonghongVrfPanel extends HTMLElement {
       this._drawerKey = key;
       const code = unit ? extractLetterCode(unit) : "";
       if (code) {
+        this._faultFamily = "all";
         this._faultQuery = code;
         this._highlightFault = code;
         const family = unit?.fault_family || (unit?.is_hydro ? "hydro" : "vrf");
         this._expandedFault = `${family}:${code}`;
+        this._scrollCatalogOnNextRender = true;
       }
       this._render();
       this._scrollDrawerIntoView();
@@ -1301,9 +1350,11 @@ class ZhonghongVrfPanel extends HTMLElement {
       const code = ev.currentTarget.dataset.code || "";
       const family = ev.currentTarget.dataset.family || "";
       const key = `${family}:${code}`;
+      this._faultFamily = "all";
       this._faultQuery = code;
       this._highlightFault = code;
-      this._expandedFault = this._expandedFault === key ? "" : key;
+      this._expandedFault = key;
+      this._scrollCatalogOnNextRender = true;
       const match = (this._snapshot?.units || []).find((unit) => {
         const unitCode = extractLetterCode(unit);
         return unitCode === String(code).toUpperCase();

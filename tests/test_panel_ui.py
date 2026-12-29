@@ -31,3 +31,10 @@ def test_panel_keeps_websocket_controls_and_refresh_guards() -> None:
     assert "配置设备类型" in source
     assert "已选" in source
     assert "minmax(0," in source
+    assert "室内机与水模块状态" in source
+    assert "室内机与水模块状态矩阵" not in source
+    assert 'data-act="batch_cool_all"' in source
+    assert 'data-act="batch_cool_selected"' in source
+    assert "mobile-select-all" in source
+    assert "_pruneSelection" in source
+    assert "_catalogScrollTop" in source
