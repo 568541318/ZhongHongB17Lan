@@ -1,0 +1,82 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "连接中弘 B17 网关",
+        "description": "填写中弘 B17 网关的局域网地址。集成会先验证 TCP 连接并发现室内机，然后创建配置条目。",
+        "data": {
+          "host": "网关 IP",
+          "port": "端口",
+          "gateway_address": "网关地址"
+        },
+        "data_description": {
+          "host": "B17 网关的 IPv4 地址，例如 192.168.8.99。",
+          "port": "TCP 端口，默认 9999。",
+          "gateway_address": "协议网关地址，默认 1。"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "无法连接到中弘网关。",
+      "no_devices_found": "已连接网关，但未发现室内机。",
+      "unknown": "校验网关时发生未知错误。"
+    },
+    "abort": {
+      "already_configured": "该网关已配置。"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "中弘 B17 选项",
+        "description": "轮询作为本地推送的兜底。将间隔设为 0 可关闭轮询。",
+        "data": {
+          "scan_interval": "轮询间隔（秒）",
+          "enable_ascii_fault_query": "实验性 0x50/0x04 ASCII 故障查询",
+          "fault_mapping": "自定义东芝故障码映射",
+          "enable_panel": "启用 VRF 管理侧边栏面板"
+        },
+        "data_description": {
+          "scan_interval": "默认 60 秒。设为 0 可关闭兜底轮询。",
+          "enable_ascii_fault_query": "可选实验查询。仅在网关固件支持 0x50 0x04 时开启。",
+          "fault_mapping": "JSON 或 0x1A=排水泵异常 这样的行。请以室内机/室外机显示的故障码为准。",
+          "enable_panel": "注册“东芝空调管理”侧边栏面板。"
+        }
+      }
+    },
+    "error": {
+      "invalid_fault_mapping": "无法解析故障码映射。请使用 JSON 或 0x1A=排水泵异常 这样的行。"
+    }
+  },
+  "entity": {
+    "climate": {
+      "indoor_unit": {
+        "name": "室内机"
+      }
+    },
+    "binary_sensor": {
+      "gateway_connectivity": {
+        "name": "网关连通性"
+      },
+      "unit_fault": {
+        "name": "故障"
+      }
+    },
+    "sensor": {
+      "fault_code": {
+        "name": "故障码"
+      },
+      "fault_description": {
+        "name": "故障说明"
+      }
+    },
+    "button": {
+      "refresh_status": {
+        "name": "立即刷新状态"
+      },
+      "rescan_devices": {
+        "name": "重新扫描设备"
+      }
+    }
+  }
+}

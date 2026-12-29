@@ -1,0 +1,33 @@
+[project]
+name = "zhonghong-b17-lan"
+version = "2.0.0"
+description = "Home Assistant custom integration for Toshiba VRF via ZhongHong B17 LAN gateway"
+requires-python = ">=3.12"
+readme = "README.md"
+license = { text = "MIT" }
+
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+src = ["custom_components", "tests"]
+extend-exclude = ["custom_components/zhonghong_b17_lan/frontend"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = [
+  ".",
+  "custom_components/zhonghong_b17_lan",
+]
+addopts = "-q"

@@ -1,0 +1,82 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to ZhongHong B17 gateway",
+        "description": "Enter the LAN address of the ZhongHong B17 gateway. The integration validates the TCP connection and discovers indoor units before creating the entry.",
+        "data": {
+          "host": "Gateway IP",
+          "port": "Port",
+          "gateway_address": "Gateway address"
+        },
+        "data_description": {
+          "host": "IPv4 address of the B17 gateway, for example 192.168.8.99.",
+          "port": "TCP port. Default is 9999.",
+          "gateway_address": "Protocol gateway address. Default is 1."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Unable to connect to the ZhongHong gateway.",
+      "no_devices_found": "Connected, but no indoor units were discovered.",
+      "unknown": "Unexpected error while validating the gateway."
+    },
+    "abort": {
+      "already_configured": "This gateway is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "ZhongHong B17 options",
+        "description": "Polling is a fallback alongside local push. Set the interval to 0 to disable polling.",
+        "data": {
+          "scan_interval": "Polling interval (seconds)",
+          "enable_ascii_fault_query": "Experimental 0x50/0x04 ASCII fault query",
+          "fault_mapping": "Custom Toshiba fault code mapping",
+          "enable_panel": "Enable VRF management sidebar panel"
+        },
+        "data_description": {
+          "scan_interval": "Default 60 seconds. Use 0 to disable fallback polling.",
+          "enable_ascii_fault_query": "Optional experimental query. Leave off unless the gateway firmware supports 0x50 0x04.",
+          "fault_mapping": "JSON or lines such as 0x1A=Drain pump fault. Confirm codes on the indoor/outdoor unit display.",
+          "enable_panel": "Register the 东芝空调管理 sidebar panel."
+        }
+      }
+    },
+    "error": {
+      "invalid_fault_mapping": "Could not parse the fault mapping. Use JSON or lines like 0x1A=Drain pump fault."
+    }
+  },
+  "entity": {
+    "climate": {
+      "indoor_unit": {
+        "name": "Indoor unit"
+      }
+    },
+    "binary_sensor": {
+      "gateway_connectivity": {
+        "name": "Gateway connectivity"
+      },
+      "unit_fault": {
+        "name": "Fault"
+      }
+    },
+    "sensor": {
+      "fault_code": {
+        "name": "Fault code"
+      },
+      "fault_description": {
+        "name": "Fault description"
+      }
+    },
+    "button": {
+      "refresh_status": {
+        "name": "Refresh status"
+      },
+      "rescan_devices": {
+        "name": "Rescan devices"
+      }
+    }
+  }
+}
