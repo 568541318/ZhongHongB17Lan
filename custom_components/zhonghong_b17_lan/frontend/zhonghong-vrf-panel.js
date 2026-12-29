@@ -279,6 +279,13 @@ class ZhonghongVrfPanel extends HTMLElement {
       .filter(Boolean);
   }
 
+  _scrollDrawerIntoView() {
+    const drawer = this.shadowRoot?.querySelector(".drawer");
+    if (drawer) {
+      drawer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+
   _renderDrawer() {
     const unit = this._drawerKey ? this._unitByKey(this._drawerKey) : null;
     if (!unit) {
@@ -825,6 +832,7 @@ class ZhonghongVrfPanel extends HTMLElement {
     if (act === "open_fault") {
       this._drawerKey = ev.currentTarget.dataset.key;
       this._render();
+      this._scrollDrawerIntoView();
       return;
     }
     if (act === "close_drawer") {
@@ -851,6 +859,7 @@ class ZhonghongVrfPanel extends HTMLElement {
         this._drawerKey = `${match.addr_out}-${match.addr_in}`;
       }
       this._render();
+      this._scrollDrawerIntoView();
       return;
     }
     if (act === "add_map") {

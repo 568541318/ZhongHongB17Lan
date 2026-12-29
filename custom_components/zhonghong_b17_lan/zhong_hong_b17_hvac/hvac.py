@@ -92,8 +92,8 @@ class HVAC:
             return True
         return False
 
-    def send(self, ac_data: protocol.AcData) -> None:
-        self.gw.send(ac_data)
+    def send(self, ac_data: protocol.AcData) -> bool:
+        return bool(self.gw.send(ac_data))
 
     def update(self) -> bool:
         self.gw.query_status(self.ac_addr)
@@ -136,41 +136,41 @@ class HVAC:
     def max_temp(self) -> int:
         return 30
 
-    def _ctrl_ac(self, func_code, ctrl_code) -> None:
+    def _ctrl_ac(self, func_code, ctrl_code) -> bool:
         request_data = protocol.AcData()
         request_data.header = protocol.Header(
             self.gw_addr, func_code, ctrl_code, protocol.CtlStatus.ONE
         )
         request_data.add(self.ac_addr)
-        self.send(request_data)
+        return self.send(request_data)
 
-    def turn_on(self) -> None:
-        self._ctrl_ac(protocol.FuncCode.CTL_POWER, protocol.StatusSwitch.ON)
+    def turn_on(self) -> bool:
+        return self._ctrl_ac(protocol.FuncCode.CTL_POWER, protocol.StatusSwitch.ON)
 
-    def turn_off(self) -> None:
-        self._ctrl_ac(protocol.FuncCode.CTL_POWER, protocol.StatusSwitch.OFF)
+    def turn_off(self) -> bool:
+        return self._ctrl_ac(protocol.FuncCode.CTL_POWER, protocol.StatusSwitch.OFF)
 
-    def set_temperature(self, temperature: float) -> None:
-        self._ctrl_ac(protocol.FuncCode.CTL_TEMPERATURE, int(temperature))
+    def set_temperature(self, temperature: float) -> bool:
+        return self._ctrl_ac(protocol.FuncCode.CTL_TEMPERATURE, int(temperature))
 
-    def set_fan_mode(self, fan_mode: str) -> None:
+    def set_fan_mode(self, fan_mode: str) -> bool:
         if not fan_mode:
             logger.error("Refusing empty fan mode")
-            return
+            return False
         try:
             mode = protocol.StatusFanMode[fan_mode]
         except KeyError:
             logger.error("Unsupported fan mode: %s", fan_mode)
-            return
-        self._ctrl_ac(protocol.FuncCode.CTL_FAN_MODE, mode)
+            return False
+        return self._ctrl_ac(protocol.FuncCode.CTL_FAN_MODE, mode)
 
-    def set_operation_mode(self, operation_mode: str) -> None:
+    def set_operation_mode(self, operation_mode: str) -> bool:
         if not operation_mode:
             logger.error("Refusing empty operation mode")
-            return
+            return False
         try:
             mode = protocol.StatusOperation[operation_mode]
         except KeyError:
             logger.error("Unsupported operation mode: %s", operation_mode)
-            return
-        self._ctrl_ac(protocol.FuncCode.CTL_OPERATION, mode)
+            return False
+        return self._ctrl_ac(protocol.FuncCode.CTL_OPERATION, mode)

@@ -9,7 +9,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
 from .climate_maps import protocol_fan_from_ha, protocol_mode_from_hvac
-from .const import CONF_FAULT_MAPPING, DOMAIN
+from .const import CONF_FAULT_MAPPING, DOMAIN, GATEWAY_OFFLINE_MESSAGE
 from .faults import parse_fault_mapping, serialize_fault_mapping
 from .runtime import ZhongHongRuntime
 from .unit_types import VALID_UNIT_TYPES, normalize_unit_type
@@ -192,29 +192,38 @@ async def ws_batch_control(
         if device not in targets and runtime.is_hydro_unit(device)
     ]
 
-    def _apply() -> None:
+    if not runtime.hub.connected:
+        connection.send_error(msg["id"], "gateway_offline", GATEWAY_OFFLINE_MESSAGE)
+        return
+
+    def _apply() -> bool:
+        ok = True
         for device in targets:
             if action == "all_on" or msg.get("turn_on") is True:
-                device.turn_on()
+                ok = device.turn_on() and ok
             elif action == "all_off" or msg.get("turn_on") is False:
-                device.turn_off()
+                ok = device.turn_off() and ok
             mode = msg.get("hvac_mode")
             if mode and str(mode).lower() != "off":
                 protocol_mode = protocol_mode_from_hvac(str(mode))
                 if protocol_mode is None:
                     continue
                 if not device.is_on:
-                    device.turn_on()
-                device.set_operation_mode(protocol_mode)
+                    ok = device.turn_on() and ok
+                ok = device.set_operation_mode(protocol_mode) and ok
             if msg.get("temperature") is not None:
-                device.set_temperature(msg["temperature"])
+                ok = device.set_temperature(msg["temperature"]) and ok
             fan_mode = msg.get("fan_mode")
             if fan_mode:
                 protocol_fan = protocol_fan_from_ha(str(fan_mode))
                 if protocol_fan is not None:
-                    device.set_fan_mode(protocol_fan)
+                    ok = device.set_fan_mode(protocol_fan) and ok
+        return ok
 
-    await hass.async_add_executor_job(_apply)
+    sent = await hass.async_add_executor_job(_apply)
+    if not sent or not runtime.hub.connected:
+        connection.send_error(msg["id"], "gateway_offline", GATEWAY_OFFLINE_MESSAGE)
+        return
     await runtime.async_refresh()
     result = runtime.snapshot()
     result["skipped_hydro"] = skipped_hydro

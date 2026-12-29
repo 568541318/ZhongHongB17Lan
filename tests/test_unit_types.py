@@ -91,7 +91,7 @@ def test_hydro_set_temperature_encodes_45_without_clamp() -> None:
     gateway = ZhongHongGateway("127.0.0.1", 9999, 1)
     device = HVAC(gateway, 1, 2)
     sent: list[bytes] = []
-    device.send = lambda ac_data: sent.append(ac_data.encode())  # type: ignore[method-assign]
+    device.send = lambda ac_data: sent.append(ac_data.encode()) or True  # type: ignore[method-assign]
     device.set_temperature(45)
     assert sent
     assert sent[0][2] == 45

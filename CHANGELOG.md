@@ -29,6 +29,9 @@
 - Batch cool reports skipped hydro addresses. VRF `F11` and `L07` resolve separately from the hydro table.
 - ASCII placeholders such as `00` / `0000` are treated as no fault, so normal panel rows stay green.
 - Clearing the fault-mapping textarea is no longer overwritten by the 5-second panel refresh.
+- Panel JS URLs include `?v=<manifest version>` so HACS upgrades do not keep serving cached v2.0.0 frontend code.
+- Climate and panel control commands now report `网关离线，指令未发送` when the gateway send fails.
+- Opening a fault drawer on a narrow screen scrolls the troubleshooting card into view.
 
 ### Compatibility
 

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 DOMAIN = "zhonghong_b17_lan"
 MANUFACTURER = "ZhongHong"
 GATEWAY_MODEL = "B17"
@@ -35,6 +38,27 @@ PANEL_TITLE = "东芝空调管理"
 PANEL_ICON = "mdi:air-conditioner"
 PANEL_JS_PATH = "/zhonghong_b17_lan/zhonghong-vrf-panel.js"
 PANEL_ELEMENT = "zhonghong-vrf-panel"
+GATEWAY_OFFLINE_MESSAGE = "网关离线，指令未发送"
+
+
+def load_manifest_version() -> str:
+    """Return the integration version from manifest.json."""
+    manifest_path = Path(__file__).with_name("manifest.json")
+    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    return str(payload["version"])
+
+
+def versioned_panel_js_url(version: str | None = None) -> str:
+    """Return the panel module URL with a cache-busting version query."""
+    return f"{PANEL_JS_PATH}?v={version or load_manifest_version()}"
+
+
+def gateway_command_error(connected: bool, sent: bool) -> str | None:
+    """Return a user-facing error when a control command was not sent."""
+    if not connected or not sent:
+        return GATEWAY_OFFLINE_MESSAGE
+    return None
+
 
 SIGNAL_UNITS_CHANGED = f"{DOMAIN}_units_changed"
 
