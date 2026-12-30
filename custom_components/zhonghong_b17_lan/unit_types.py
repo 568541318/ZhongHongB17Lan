@@ -161,15 +161,12 @@ def temperature_range(
 def should_skip_hydro_batch_cool(
     *,
     is_hydro: bool,
-    explicitly_selected: bool,
+    explicitly_selected: bool = False,
     skip_hydro: bool = True,
 ) -> bool:
-    """Skip hydro units on batch cool unless the user explicitly selected them."""
-    if not is_hydro:
-        return False
-    if explicitly_selected:
-        return False
-    return bool(skip_hydro)
+    """Skip hydro units on batch cool, even when they are explicitly selected."""
+    del explicitly_selected, skip_hydro
+    return bool(is_hydro)
 
 
 def fault_family_for_kind(kind: str) -> str:

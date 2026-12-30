@@ -1051,7 +1051,7 @@ class ZhonghongVrfPanel extends HTMLElement {
                 </tbody>
               </table>
             </div>
-            <div class="hint">勾选后可用批量栏控制所选设备。未勾选时，批量制冷会跳过水模块${hydroCount ? `（当前 ${hydroCount} 台）` : ""}。</div>
+            <div class="hint">勾选后可用批量栏控制所选设备。批量制冷始终跳过地暖水模块${hydroCount ? `（当前 ${hydroCount} 台）` : ""}，水模块仅支持制热和关闭。</div>
           </section>
           <div class="side">
             ${this._renderDrawer()}
@@ -1400,14 +1400,9 @@ class ZhonghongVrfPanel extends HTMLElement {
         : [];
       if (selectedHydro.length) {
         const names = selectedHydro.map((unit) => this._displayName(unit)).join("、");
-        const confirmed = window.confirm(
-          `已选中水模块 ${names}。批量制冷会向这些水模块下发 25°C 制冷，确认继续？`
-        );
-        if (!confirmed) {
-          return;
-        }
+        this._notice = `水模块仅支持制热和关闭，批量制冷将自动跳过 ${names}。`;
       } else if (!selectedOnly) {
-        this._notice = "批量制冷 25°C 已默认跳过水模块。若要包含水模块，请先勾选对应行。";
+        this._notice = "批量制冷 25°C 会自动跳过地暖水模块。水模块仅支持制热和关闭。";
       }
       await this._run(async () => {
         const result = await this._call("zhonghong_b17_lan/batch_control", {
@@ -1416,12 +1411,12 @@ class ZhonghongVrfPanel extends HTMLElement {
           hvac_mode: "cool",
           temperature: 25,
           turn_on: true,
-          skip_hydro: !selectedOnly,
+          skip_hydro: true,
         });
         const skipped = result?.skipped_hydro || [];
         if (skipped.length) {
           const labels = skipped.map((item) => item.address).join("、");
-          this._notice = `批量制冷 25°C 已跳过水模块 ${labels}。若要包含水模块，请先勾选对应行。`;
+          this._notice = `批量制冷 25°C 已跳过水模块 ${labels}。水模块仅支持制热和关闭。`;
         }
         return result;
       });

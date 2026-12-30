@@ -15,6 +15,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 
+from .climate_caps import hydro_requested_mode_allowed
 from .const import (
     ASCII_FAULT_NO_REPLY_MESSAGE,
     ASCII_FAULT_QUERY_TIMEOUT,
@@ -421,17 +422,13 @@ class ZhongHongRuntime:
         explicitly_selected: bool,
         skip_hydro: bool = True,
     ) -> list[ZhongHongHVAC]:
-        """Drop hydro units from an unscoped batch-cool command."""
-        mode = str(hvac_mode or "").lower()
-        if mode != "cool":
+        """Drop hydro units from batch cool or any other unsupported HVAC mode."""
+        del explicitly_selected, skip_hydro
+        if hydro_requested_mode_allowed(hvac_mode):
             return devices
         kept: list[ZhongHongHVAC] = []
         for device in devices:
-            if should_skip_hydro_batch_cool(
-                is_hydro=self.is_hydro_unit(device),
-                explicitly_selected=explicitly_selected,
-                skip_hydro=skip_hydro,
-            ):
+            if should_skip_hydro_batch_cool(is_hydro=self.is_hydro_unit(device)):
                 continue
             kept.append(device)
         return kept

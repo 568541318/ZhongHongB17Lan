@@ -6,10 +6,12 @@ from pathlib import Path
 
 from climate_caps import (
     HYDRO_FAN_MODE_ERROR,
+    HYDRO_HVAC_MODE_ERROR,
     climate_feature_names,
     climate_hvac_mode_names,
     climate_icon,
     climate_supports_fan,
+    hydro_requested_mode_allowed,
 )
 
 ROOT = Path(__file__).resolve().parents[1] / "custom_components" / "zhonghong_b17_lan"
@@ -36,10 +38,20 @@ def test_icon_and_fan_support_follow_unit_type() -> None:
         "OFF",
     )
     hydro_modes = climate_hvac_mode_names(is_hydro=True)
-    assert hydro_modes == ("HEAT", "COOL", "AUTO", "OFF")
+    assert hydro_modes == ("HEAT", "OFF")
     assert "FAN_ONLY" not in hydro_modes
     assert "DRY" not in hydro_modes
+    assert "COOL" not in hydro_modes
+    assert "AUTO" not in hydro_modes
     assert HYDRO_FAN_MODE_ERROR == "水模块不支持风速控制"
+    assert HYDRO_HVAC_MODE_ERROR == "水模块仅支持制热和关闭"
+    assert hydro_requested_mode_allowed(None) is True
+    assert hydro_requested_mode_allowed("heat") is True
+    assert hydro_requested_mode_allowed("OFF") is True
+    assert hydro_requested_mode_allowed("cool") is False
+    assert hydro_requested_mode_allowed("auto") is False
+    assert hydro_requested_mode_allowed("dry") is False
+    assert hydro_requested_mode_allowed("fan_only") is False
 
 
 def test_climate_platform_wires_dynamic_icon_features_and_object_id() -> None:
@@ -58,7 +70,11 @@ def test_climate_platform_wires_dynamic_icon_features_and_object_id() -> None:
     assert "@property\n    def hvac_modes(self) -> list[HVACMode]:" in source
     assert "climate_hvac_mode_names(" in source
     assert "if self.runtime.is_hydro_unit(self._device):" in source
+    assert "return HVACMode.HEAT" in source
     assert "raise HomeAssistantError(HYDRO_FAN_MODE_ERROR)" in source
+    assert "raise HomeAssistantError(HYDRO_HVAC_MODE_ERROR)" in source
+    assert "HVACMode.HEAT" in source
+    assert "HVACMode.OFF" in source
 
 
 def test_companion_entities_keep_unique_id_and_set_kongtiao_object_id() -> None:
