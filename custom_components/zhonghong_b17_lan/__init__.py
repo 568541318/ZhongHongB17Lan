@@ -65,6 +65,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        # HA restores deleted registry rows during platform setup. Migrate again
+        # so a restored kong_diao_* entity is renamed in the same session.
+        async_migrate_entry_entity_ids(hass, entry)
         if entry.options.get(CONF_ENABLE_PANEL, DEFAULT_ENABLE_PANEL):
             await async_register_panel(hass)
     except Exception:

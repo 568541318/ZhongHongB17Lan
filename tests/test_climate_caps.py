@@ -5,7 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from climate_caps import (
+    HYDRO_FAN_MODE_ERROR,
     climate_feature_names,
+    climate_hvac_mode_names,
     climate_icon,
     climate_supports_fan,
 )
@@ -25,6 +27,19 @@ def test_icon_and_fan_support_follow_unit_type() -> None:
         "TURN_OFF",
         "TURN_ON",
     )
+    assert climate_hvac_mode_names(is_hydro=False) == (
+        "AUTO",
+        "COOL",
+        "HEAT",
+        "DRY",
+        "FAN_ONLY",
+        "OFF",
+    )
+    hydro_modes = climate_hvac_mode_names(is_hydro=True)
+    assert hydro_modes == ("HEAT", "COOL", "AUTO", "OFF")
+    assert "FAN_ONLY" not in hydro_modes
+    assert "DRY" not in hydro_modes
+    assert HYDRO_FAN_MODE_ERROR == "水模块不支持风速控制"
 
 
 def test_climate_platform_wires_dynamic_icon_features_and_object_id() -> None:
@@ -39,7 +54,11 @@ def test_climate_platform_wires_dynamic_icon_features_and_object_id() -> None:
     assert "return []" in source
     assert 'suggested_entity_id("climate", device.addr_out, device.addr_in)' in source
     assert "_attr_unique_id" in source
-    assert "kongtiao_" not in source or "suggested_entity_id" in source
+    assert "_attr_hvac_modes" not in source
+    assert "@property\n    def hvac_modes(self) -> list[HVACMode]:" in source
+    assert "climate_hvac_mode_names(" in source
+    assert "if self.runtime.is_hydro_unit(self._device):" in source
+    assert "raise HomeAssistantError(HYDRO_FAN_MODE_ERROR)" in source
 
 
 def test_companion_entities_keep_unique_id_and_set_kongtiao_object_id() -> None:

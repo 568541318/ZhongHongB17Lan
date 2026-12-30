@@ -104,7 +104,7 @@ The flow connects to the gateway and discovers indoor units before creating the 
 
 For each indoor unit:
 
-- `climate` — control and state, with `error_code`, `error_code_hex`, `has_fault`, `fault_description`, `fault_meaning`, `fault_cause`, `fault_action`, `fault_fix`, and `unit_type`. New entities use `climate.kongtiao_01_01`. Hydro / floor-heating modules hide fan mode and use `mdi:heating-coil`.
+- `climate` — control and state, with `error_code`, `error_code_hex`, `has_fault`, `fault_description`, `fault_meaning`, `fault_cause`, `fault_action`, `fault_fix`, and `unit_type`. New entities use `climate.kongtiao_01_01`. Hydro / floor-heating modules hide fan mode, dry, and fan-only, and use `mdi:heating-coil`.
 - `binary_sensor` (`problem`) — fault present (`binary_sensor.kongtiao_01_01_fault`)
 - `sensor` — raw fault code and mapped description (`diagnostic`), for example `sensor.kongtiao_01_01_fault_code`
 

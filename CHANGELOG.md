@@ -10,7 +10,7 @@
 
 ### Changed
 
-- Hydro / floor-heating climate entities no longer advertise fan mode. The panel 风速 column shows `--` for those units.
+- Hydro / floor-heating climate entities no longer advertise fan mode, dry, or fan-only. The panel 风速 column shows `--` for those units.
 - Unmapped non-zero Byte.11 codes without an ASCII letter now read `设备故障 (0xNN) · 请核对线控器`. Custom mappings, `0x00` 正常, `0xFF` communication loss, and ASCII-enriched faults are unchanged.
 - Panel JS cache-busting URL now follows `?v=2.1.2`.
 
@@ -21,7 +21,7 @@
 ### Compatibility
 
 - Entity unique IDs and device identifiers are unchanged.
-- On setup, existing registry entries whose object ID starts with `kong_diao_` are renamed to `kongtiao_` when the target ID is free. User-customized IDs are left alone. Dashboards and automations that hard-code `kong_diao_*` entity IDs should be updated after the upgrade.
+- On setup, existing registry entries whose object ID starts with `kong_diao_` are renamed to `kongtiao_` when the target ID is free, including entities Home Assistant restores during platform setup. User-customized IDs are left alone. Dashboards and automations that hard-code `kong_diao_*` entity IDs should be updated after the upgrade.
 - Switching a unit between indoor AC and hydro does not change the `kongtiao_` prefix.
 
 ## [2.1.1] - 2026-12-29

@@ -1219,9 +1219,10 @@ class ZhonghongVrfPanel extends HTMLElement {
       unit.current_temperature == null ? "室温 --" : `室温 ${unit.current_temperature}°C`;
     const meta = [unit.area_name, unit.address].filter(Boolean).join(" · ");
     const entityId = String(unit.entity_id || "").trim();
-    const roomName = escapeHtml(this._displayName(unit));
+    const displayName = this._displayName(unit);
+    const roomName = escapeHtml(displayName);
     const roomNameHtml = entityId
-      ? `<button type="button" class="room-name" data-act="more_info" data-entity-id="${escapeHtml(entityId)}" title="点击打开设备控制页">${roomName}</button>`
+      ? `<button type="button" class="room-name" data-act="more_info" data-entity-id="${escapeHtml(entityId)}" title="点击打开设备控制页" aria-label="打开 ${roomName} 控制页">${roomName}</button>`
       : `<span class="room-name">${roomName}</span>`;
     return `
       <tr class="${fault ? "fault-row" : unit.is_on ? "running" : ""}">

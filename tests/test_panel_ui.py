@@ -59,3 +59,4 @@ def test_panel_keeps_websocket_controls_and_refresh_guards() -> None:
     assert 'event.kind === "reconnected"' in source
     assert "unit.is_hydro || !unit.is_on" in source
     assert "button.room-name" in source
+    assert 'aria-label="打开 ${roomName} 控制页"' in source

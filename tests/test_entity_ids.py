@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 
 from entity_ids import (
@@ -114,3 +115,67 @@ def test_migration_skips_collisions_and_value_errors() -> None:
     assert registry.async_get("binary_sensor.kong_diao_01_02_fault") is not None
     assert entries[0].unique_id == "entry_climate_1_1"
     assert entries[1].unique_id == "entry_fault_1_2"
+
+
+def test_migration_is_idempotent() -> None:
+    entries = [
+        SimpleNamespace(
+            entity_id="climate.kong_diao_01_01_indoor_unit",
+            unique_id="entry_climate_1_1",
+        )
+    ]
+    registry = FakeRegistry([entries[0].entity_id])
+    first = migrate_kong_diao_entity_ids(registry, entries)
+    assert first == [
+        (
+            "climate.kong_diao_01_01_indoor_unit",
+            "climate.kongtiao_01_01_indoor_unit",
+        )
+    ]
+    entries[0].entity_id = "climate.kongtiao_01_01_indoor_unit"
+    second = migrate_kong_diao_entity_ids(registry, entries)
+    assert second == []
+    assert entries[0].unique_id == "entry_climate_1_1"
+    assert registry.async_get("climate.kongtiao_01_01_indoor_unit") is not None
+    assert registry.async_get("climate.kong_diao_01_01_indoor_unit") is None
+
+
+def test_post_setup_migration_renames_restored_deleted_entity() -> None:
+    live_entries: list[SimpleNamespace] = []
+    registry = FakeRegistry([])
+
+    # First pass runs before platforms load, so a deleted entity is absent.
+    assert migrate_kong_diao_entity_ids(registry, live_entries) == []
+
+    restored = SimpleNamespace(
+        entity_id="climate.kong_diao_01_01_indoor_unit",
+        unique_id="entry_climate_1_1",
+    )
+    live_entries.append(restored)
+    registry.entities[restored.entity_id] = restored
+
+    migrated = migrate_kong_diao_entity_ids(registry, live_entries)
+    assert migrated == [
+        (
+            "climate.kong_diao_01_01_indoor_unit",
+            "climate.kongtiao_01_01_indoor_unit",
+        )
+    ]
+    assert restored.unique_id == "entry_climate_1_1"
+    assert restored.entity_id == "climate.kongtiao_01_01_indoor_unit"
+
+
+def test_setup_entry_migrates_before_and_after_platform_setup() -> None:
+    source = (
+        Path(__file__).resolve().parents[1]
+        / "custom_components"
+        / "zhonghong_b17_lan"
+        / "__init__.py"
+    ).read_text(encoding="utf-8")
+    first = source.find("async_migrate_entry_entity_ids(hass, entry)")
+    setup = source.find("async_forward_entry_setups(entry, PLATFORMS)")
+    second = source.find("async_migrate_entry_entity_ids(hass, entry)", first + 1)
+    assert first != -1
+    assert setup != -1
+    assert second != -1
+    assert first < setup < second
