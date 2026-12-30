@@ -87,6 +87,7 @@ def resolve_unit_identity(
         "area_id": area_id,
         "area_name": _clean(area_name),
         "device_id": device_id,
+        "entity_id": getattr(climate_entity, "entity_id", None),
     }
 
 

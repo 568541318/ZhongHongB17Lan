@@ -1,6 +1,6 @@
 [project]
 name = "zhonghong-b17-lan"
-version = "2.1.1"
+version = "2.1.2"
 description = "Home Assistant custom integration for Toshiba VRF via ZhongHong B17 LAN gateway"
 requires-python = ">=3.12"
 readme = "README.md"
@@ -17,7 +17,7 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 ignore = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["climate_maps", "const", "faults", "names", "tests", "toshiba_fault_codes", "unit_types", "zhong_hong_b17_hvac"]
+known-first-party = ["climate_caps", "climate_maps", "const", "entity_ids", "faults", "names", "tests", "toshiba_fault_codes", "unit_types", "zhong_hong_b17_hvac"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]

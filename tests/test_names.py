@@ -69,7 +69,12 @@ def test_resolve_unit_identity_includes_area_and_device_id() -> None:
         area_id="living",
         id="dev-1",
     )
-    climate = SimpleNamespace(name=None, original_name="室内机", area_id=None)
+    climate = SimpleNamespace(
+        name=None,
+        original_name="室内机",
+        area_id=None,
+        entity_id="climate.kongtiao_01_01",
+    )
     area = SimpleNamespace(name="客厅")
     identity = resolve_unit_identity(
         addr_out=1,
@@ -83,6 +88,12 @@ def test_resolve_unit_identity_includes_area_and_device_id() -> None:
     assert identity["area_id"] == "living"
     assert identity["area_name"] == "客厅"
     assert identity["device_id"] == "dev-1"
+    assert identity["entity_id"] == "climate.kongtiao_01_01"
+
+
+def test_resolve_unit_identity_entity_id_missing() -> None:
+    identity = resolve_unit_identity(addr_out=1, addr_in=1)
+    assert identity["entity_id"] is None
 
 
 def test_entity_area_overrides_device_area() -> None:

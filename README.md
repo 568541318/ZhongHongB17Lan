@@ -3,11 +3,11 @@
 Home Assistant custom integration for **Toshiba VRF central air conditioning** controlled through a **ZhongHong B17 LAN gateway**.
 
 - Domain: `zhonghong_b17_lan`
-- Version: `2.1.1`
+- Version: `2.1.2`
 - Minimum Home Assistant: **2026.11.0**
 - Target runtime: Home Assistant OS 18.4, Core 2026.12.3
 
-v2.1.1 is a HACS-compatible upgrade from v2.1.0 and v2.0.0. Entity unique IDs and device identifiers stay the same. The management panel now follows Home Assistant device names and areas, treats floor-heating hydro modules separately from VRF indoor units, explains Toshiba letter fault codes with a split knowledge base, and keeps the indoor-unit table inside the left card on desktop and mobile.
+v2.1.2 is a HACS-compatible upgrade from v2.1.1, v2.1.0, and v2.0.0. Entity unique IDs and device identifiers stay the same. New entities use `kongtiao_XX_YY` object IDs, existing `kong_diao_*` IDs are renamed in place, hydro modules hide fan speed, and the management panel can open the native climate more-info dialog.
 
 ## Features
 
@@ -52,9 +52,9 @@ config/
 
 Restart Home Assistant, then add the integration from the UI.
 
-## Upgrade from v2.0.0 / v2.1.0
+## Upgrade from v2.0.0 / v2.1.0 / v2.1.1
 
-HACS can update v2.0.0 or v2.1.0 to v2.1.1 in place. Restart Home Assistant after the update. Existing unique IDs, device identifiers, dashboards, and automations keep working. New options use defaults: unit type `auto`, hydro range `20–55°C`, and periodic `0x50 0x04` polling remains off.
+HACS can update v2.0.0, v2.1.0, or v2.1.1 to v2.1.2 in place. Restart Home Assistant after the update. Existing unique IDs and device identifiers keep working. On startup, entity IDs whose object ID still starts with `kong_diao_` are renamed to `kongtiao_` when that target is free. User-renamed entity IDs are left unchanged. Update dashboards and automations that hard-code `climate.kong_diao_*`, `sensor.kong_diao_*`, or `binary_sensor.kong_diao_*`. New options use defaults: unit type `auto`, hydro range `20–55°C`, and periodic `0x50 0x04` polling remains off.
 
 ## v1.0.0 YAML → v2.0.0 UI migration
 
@@ -104,9 +104,11 @@ The flow connects to the gateway and discovers indoor units before creating the 
 
 For each indoor unit:
 
-- `climate` — control and state, with `error_code`, `error_code_hex`, `has_fault`, `fault_description`, `fault_meaning`, `fault_cause`, `fault_action`, `fault_fix`, and `unit_type`
-- `binary_sensor` (`problem`) — fault present
-- `sensor` — raw fault code and mapped description (`diagnostic`)
+- `climate` — control and state, with `error_code`, `error_code_hex`, `has_fault`, `fault_description`, `fault_meaning`, `fault_cause`, `fault_action`, `fault_fix`, and `unit_type`. New entities use `climate.kongtiao_01_01`. Hydro / floor-heating modules hide fan mode, dry, and fan-only, and use `mdi:heating-coil`.
+- `binary_sensor` (`problem`) — fault present (`binary_sensor.kongtiao_01_01_fault`)
+- `sensor` — raw fault code and mapped description (`diagnostic`), for example `sensor.kongtiao_01_01_fault_code`
+
+The Chinese device name stays `空调 01-01`. Unique IDs are independent of the entity ID and do not change when a unit is switched between indoor AC and hydro.
 
 For the gateway:
 
@@ -134,9 +136,9 @@ When **Enable VRF panel** is on, Home Assistant shows **东芝空调管理** in 
 
 The panel provides:
 
-- Home Assistant device / entity names, with area and address on a second line
+- Home Assistant device / entity names, with area and address on a second line. Click the name to open the native more-info dialog
 - KPI strip for running, faulted, and hydro units
-- Hydro / floor-heating badges, semantic run-state pills, and a **配置设备类型** mode for the per-unit type switch
+- Hydro / floor-heating badges, semantic run-state pills, hidden fan speed for hydro modules, and a **配置设备类型** mode for the per-unit type switch
 - Separated daily HVAC actions and diagnostic actions, plus a selection batch bar
 - Batch on/off and batch cool 25°C; batch cool skips hydro units unless they are explicitly selected
 - Fault pills with ASCII codes, mapped descriptions, and `0xFF` communication loss

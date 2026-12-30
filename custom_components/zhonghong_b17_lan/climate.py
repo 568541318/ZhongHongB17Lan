@@ -18,6 +18,13 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .climate_caps import (
+    HYDRO_FAN_MODE_ERROR,
+    climate_feature_names,
+    climate_hvac_mode_names,
+    climate_icon,
+    climate_supports_fan,
+)
 from .climate_maps import (
     PROTOCOL_TO_FAN,
     PROTOCOL_TO_HVAC,
@@ -26,6 +33,7 @@ from .climate_maps import (
 )
 from .const import DOMAIN, GATEWAY_OFFLINE_MESSAGE, SIGNAL_UNITS_CHANGED
 from .entity import ZhongHongUnitEntity
+from .entity_ids import suggested_entity_id
 from .faults import format_error_code_hex, has_fault
 from .runtime import ZhongHongRuntime
 
@@ -71,20 +79,6 @@ async def async_setup_entry(
 class ZhongHongClimate(ZhongHongUnitEntity, ClimateEntity):
     """Representation of a Toshiba VRF indoor unit."""
 
-    _attr_hvac_modes = [
-        HVACMode.AUTO,
-        HVACMode.COOL,
-        HVACMode.HEAT,
-        HVACMode.DRY,
-        HVACMode.FAN_ONLY,
-        HVACMode.OFF,
-    ]
-    _attr_supported_features = (
-        ClimateEntityFeature.TARGET_TEMPERATURE
-        | ClimateEntityFeature.FAN_MODE
-        | ClimateEntityFeature.TURN_OFF
-        | ClimateEntityFeature.TURN_ON
-    )
     _attr_target_temperature_step = 1
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_name = None
@@ -95,6 +89,36 @@ class ZhongHongClimate(ZhongHongUnitEntity, ClimateEntity):
         self._attr_unique_id = (
             f"{runtime.entry.entry_id}_climate_{device.addr_out}_{device.addr_in}"
         )
+        # HA Core 2026.12: assigning entity_id stores an unprefixed
+        # suggested_object_id. Overriding suggested_object_id would still be
+        # treated as object_id_base and prefixed with the device name.
+        self.entity_id = suggested_entity_id("climate", device.addr_out, device.addr_in)
+
+    @property
+    def icon(self) -> str:
+        return climate_icon(is_hydro=self.runtime.is_hydro_unit(self._device))
+
+    @property
+    def supported_features(self) -> ClimateEntityFeature:
+        features = (
+            ClimateEntityFeature.TARGET_TEMPERATURE
+            | ClimateEntityFeature.TURN_OFF
+            | ClimateEntityFeature.TURN_ON
+        )
+        if "FAN_MODE" in climate_feature_names(
+            is_hydro=self.runtime.is_hydro_unit(self._device)
+        ):
+            features |= ClimateEntityFeature.FAN_MODE
+        return features
+
+    @property
+    def hvac_modes(self) -> list[HVACMode]:
+        return [
+            HVACMode[name]
+            for name in climate_hvac_mode_names(
+                is_hydro=self.runtime.is_hydro_unit(self._device)
+            )
+        ]
 
     @property
     def hvac_mode(self) -> HVACMode | None:
@@ -128,6 +152,8 @@ class ZhongHongClimate(ZhongHongUnitEntity, ClimateEntity):
 
     @property
     def fan_mode(self) -> str | None:
+        if not climate_supports_fan(is_hydro=self.runtime.is_hydro_unit(self._device)):
+            return None
         current = self._device.current_fan_mode
         if current is None:
             return None
@@ -137,6 +163,8 @@ class ZhongHongClimate(ZhongHongUnitEntity, ClimateEntity):
 
     @property
     def fan_modes(self) -> list[str]:
+        if not climate_supports_fan(is_hydro=self.runtime.is_hydro_unit(self._device)):
+            return []
         modes = []
         for name in self._device.fan_list:
             mapped = PROTOCOL_TO_FAN.get(name)
@@ -216,6 +244,14 @@ class ZhongHongClimate(ZhongHongUnitEntity, ClimateEntity):
         await self._async_send_command(self._device.set_operation_mode, protocol_mode)
 
     async def async_set_fan_mode(self, fan_mode: str) -> None:
+        if self.runtime.is_hydro_unit(self._device):
+            _LOGGER.debug(
+                "Ignoring fan mode %s for hydro unit %s-%s",
+                fan_mode,
+                self._device.addr_out,
+                self._device.addr_in,
+            )
+            raise HomeAssistantError(HYDRO_FAN_MODE_ERROR)
         mapped_mode = protocol_fan_from_ha(fan_mode)
         if mapped_mode is None:
             _LOGGER.error("Unsupported fan mode: %s", fan_mode)

@@ -11,6 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, SIGNAL_UNITS_CHANGED
 from .entity import ZhongHongUnitEntity
+from .entity_ids import suggested_entity_id
 from .faults import format_error_code_hex
 from .runtime import ZhongHongRuntime
 
@@ -54,6 +55,9 @@ class ZhongHongFaultCodeSensor(ZhongHongUnitEntity, SensorEntity):
         self._attr_unique_id = (
             f"{runtime.entry.entry_id}_fault_code_{device.addr_out}_{device.addr_in}"
         )
+        self.entity_id = suggested_entity_id(
+            "sensor", device.addr_out, device.addr_in, "fault_code"
+        )
 
     @property
     def native_value(self) -> str | None:
@@ -82,6 +86,9 @@ class ZhongHongFaultDescriptionSensor(ZhongHongUnitEntity, SensorEntity):
         super().__init__(runtime, device)
         self._attr_unique_id = (
             f"{runtime.entry.entry_id}_fault_desc_{device.addr_out}_{device.addr_in}"
+        )
+        self.entity_id = suggested_entity_id(
+            "sensor", device.addr_out, device.addr_in, "fault_description"
         )
 
     @property

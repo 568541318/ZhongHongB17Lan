@@ -1,5 +1,29 @@
 # Changelog
 
+## [2.1.2] - 2026-12-30
+
+### Added
+
+- Clicking an indoor-unit or hydro-module name in the management panel opens Home Assistant's native more-info dialog. Snapshots now include the climate `entity_id`.
+- Climate icons follow the resolved unit type: `mdi:air-conditioner` for VRF indoor units and `mdi:heating-coil` for hydro / floor-heating modules. The icon updates live after a type change.
+- New climate, fault, and diagnostic entities use pinyin object IDs `kongtiao_XX_YY` instead of the slugified `kong_diao_XX_YY` form. Device friendly names stay `空调 XX-XX`.
+
+### Changed
+
+- Hydro / floor-heating climate entities no longer advertise fan mode, dry, or fan-only. The panel 风速 column shows `--` for those units.
+- Unmapped non-zero Byte.11 codes without an ASCII letter now read `设备故障 (0xNN) · 请核对线控器`. Custom mappings, `0x00` 正常, `0xFF` communication loss, and ASCII-enriched faults are unchanged.
+- Panel JS cache-busting URL now follows `?v=2.1.2`.
+
+### Fixed
+
+- A successful gateway reconnect now records event kind `reconnected`, which the panel shows as a green **已重连** badge. In-progress `reconnect` stays grey **重连中**.
+
+### Compatibility
+
+- Entity unique IDs and device identifiers are unchanged.
+- On setup, existing registry entries whose object ID starts with `kong_diao_` are renamed to `kongtiao_` when the target ID is free, including entities Home Assistant restores during platform setup. User-customized IDs are left alone. Dashboards and automations that hard-code `kong_diao_*` entity IDs should be updated after the upgrade.
+- Switching a unit between indoor AC and hydro does not change the `kongtiao_` prefix.
+
 ## [2.1.1] - 2026-12-29
 
 ### Fixed
