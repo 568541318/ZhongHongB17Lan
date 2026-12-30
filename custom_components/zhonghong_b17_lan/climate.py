@@ -20,6 +20,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .climate_caps import (
     HYDRO_FAN_MODE_ERROR,
+    HYDRO_HVAC_MODE_ERROR,
     climate_feature_names,
     climate_hvac_mode_names,
     climate_icon,
@@ -126,6 +127,8 @@ class ZhongHongClimate(ZhongHongUnitEntity, ClimateEntity):
             return None
         if not self._device.is_on:
             return HVACMode.OFF
+        if self.runtime.is_hydro_unit(self._device):
+            return HVACMode.HEAT
         operation = self._device.current_operation
         if operation is None:
             return None
@@ -231,6 +234,11 @@ class ZhongHongClimate(ZhongHongUnitEntity, ClimateEntity):
             await self.async_set_hvac_mode(operation_mode)
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
+        if self.runtime.is_hydro_unit(self._device) and hvac_mode not in (
+            HVACMode.HEAT,
+            HVACMode.OFF,
+        ):
+            raise HomeAssistantError(HYDRO_HVAC_MODE_ERROR)
         if hvac_mode == HVACMode.OFF:
             if self._device.is_on:
                 await self.async_turn_off()

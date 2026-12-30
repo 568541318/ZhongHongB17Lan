@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.1.3] - 2026-12-30
+
+### Changed
+
+- Floor-heating hydro / water modules now advertise only `heat` and `off`. Cool, auto, dry, and fan-only are no longer offered on those climate entities.
+- A hydro module that is on always reports `heat`, so the climate state matches the advertised `[heat, off]` modes.
+- Setting cool, auto, dry, or fan-only on a hydro module raises `水模块仅支持制热和关闭` and does not send a gateway command.
+- VRF indoor units keep `[auto, cool, heat, dry, fan_only, off]`.
+
+### Compatibility
+
+- Entity unique IDs and device identifiers are unchanged.
+- Panel JS cache-busting URL now follows `?v=2.1.3`.
+
 ## [2.1.2] - 2026-12-30
 
 ### Added

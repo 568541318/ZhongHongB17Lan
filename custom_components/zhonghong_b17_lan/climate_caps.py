@@ -8,8 +8,9 @@ HYDRO_ICON = "mdi:heating-coil"
 BASE_FEATURE_NAMES = ("TARGET_TEMPERATURE", "TURN_OFF", "TURN_ON")
 FAN_FEATURE_NAME = "FAN_MODE"
 INDOOR_HVAC_MODE_NAMES = ("AUTO", "COOL", "HEAT", "DRY", "FAN_ONLY", "OFF")
-HYDRO_HVAC_MODE_NAMES = ("HEAT", "COOL", "AUTO", "OFF")
+HYDRO_HVAC_MODE_NAMES = ("HEAT", "OFF")
 HYDRO_FAN_MODE_ERROR = "水模块不支持风速控制"
+HYDRO_HVAC_MODE_ERROR = "水模块仅支持制热和关闭"
 
 
 def climate_icon(*, is_hydro: bool) -> str:
@@ -30,5 +31,5 @@ def climate_supports_fan(*, is_hydro: bool) -> bool:
 
 
 def climate_hvac_mode_names(*, is_hydro: bool) -> tuple[str, ...]:
-    """Return HVAC mode names. Hydro units omit dry and fan-only."""
+    """Return HVAC mode names. Hydro units only advertise heat and off."""
     return HYDRO_HVAC_MODE_NAMES if is_hydro else INDOOR_HVAC_MODE_NAMES

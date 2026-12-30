@@ -3,11 +3,11 @@
 Home Assistant custom integration for **Toshiba VRF central air conditioning** controlled through a **ZhongHong B17 LAN gateway**.
 
 - Domain: `zhonghong_b17_lan`
-- Version: `2.1.2`
+- Version: `2.1.3`
 - Minimum Home Assistant: **2026.11.0**
 - Target runtime: Home Assistant OS 18.4, Core 2026.12.3
 
-v2.1.2 is a HACS-compatible upgrade from v2.1.1, v2.1.0, and v2.0.0. Entity unique IDs and device identifiers stay the same. New entities use `kongtiao_XX_YY` object IDs, existing `kong_diao_*` IDs are renamed in place, hydro modules hide fan speed, and the management panel can open the native climate more-info dialog.
+v2.1.3 is a HACS-compatible upgrade from v2.1.2, v2.1.1, v2.1.0, and v2.0.0. Entity unique IDs and device identifiers stay the same. Floor-heating hydro modules now expose only heat and off.
 
 ## Features
 
@@ -52,9 +52,9 @@ config/
 
 Restart Home Assistant, then add the integration from the UI.
 
-## Upgrade from v2.0.0 / v2.1.0 / v2.1.1
+## Upgrade from v2.0.0 / v2.1.0 / v2.1.1 / v2.1.2
 
-HACS can update v2.0.0, v2.1.0, or v2.1.1 to v2.1.2 in place. Restart Home Assistant after the update. Existing unique IDs and device identifiers keep working. On startup, entity IDs whose object ID still starts with `kong_diao_` are renamed to `kongtiao_` when that target is free. User-renamed entity IDs are left unchanged. Update dashboards and automations that hard-code `climate.kong_diao_*`, `sensor.kong_diao_*`, or `binary_sensor.kong_diao_*`. New options use defaults: unit type `auto`, hydro range `20–55°C`, and periodic `0x50 0x04` polling remains off.
+HACS can update v2.0.0, v2.1.0, v2.1.1, or v2.1.2 to v2.1.3 in place. Restart Home Assistant after the update. Existing unique IDs and device identifiers keep working. On startup, entity IDs whose object ID still starts with `kong_diao_` are renamed to `kongtiao_` when that target is free. User-renamed entity IDs are left unchanged. Update dashboards and automations that hard-code `climate.kong_diao_*`, `sensor.kong_diao_*`, or `binary_sensor.kong_diao_*`. Hydro / floor-heating climate entities now offer only heat and off. New options use defaults: unit type `auto`, hydro range `20–55°C`, and periodic `0x50 0x04` polling remains off.
 
 ## v1.0.0 YAML → v2.0.0 UI migration
 
@@ -104,7 +104,7 @@ The flow connects to the gateway and discovers indoor units before creating the 
 
 For each indoor unit:
 
-- `climate` — control and state, with `error_code`, `error_code_hex`, `has_fault`, `fault_description`, `fault_meaning`, `fault_cause`, `fault_action`, `fault_fix`, and `unit_type`. New entities use `climate.kongtiao_01_01`. Hydro / floor-heating modules hide fan mode, dry, and fan-only, and use `mdi:heating-coil`.
+- `climate` — control and state, with `error_code`, `error_code_hex`, `has_fault`, `fault_description`, `fault_meaning`, `fault_cause`, `fault_action`, `fault_fix`, and `unit_type`. New entities use `climate.kongtiao_01_01`. Hydro / floor-heating modules advertise only heat and off, hide fan mode, and use `mdi:heating-coil`. VRF indoor units keep auto, cool, heat, dry, fan-only, and off.
 - `binary_sensor` (`problem`) — fault present (`binary_sensor.kongtiao_01_01_fault`)
 - `sensor` — raw fault code and mapped description (`diagnostic`), for example `sensor.kongtiao_01_01_fault_code`
 
