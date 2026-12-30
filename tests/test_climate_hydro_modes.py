@@ -19,8 +19,19 @@ INTEGRATION_ROOT = (
 )
 
 
+def _homeassistant_installed() -> bool:
+    """Return True when a real Home Assistant package is importable."""
+    try:
+        import homeassistant
+    except ImportError:
+        return False
+    return getattr(homeassistant, "__file__", None) is not None
+
+
 def _install_homeassistant_stubs() -> None:
     """Load climate.py without a Home Assistant install."""
+    if _homeassistant_installed():
+        return
     if "homeassistant.components.climate" in sys.modules:
         return
 
@@ -123,10 +134,15 @@ def _load_climate_module():
     return importlib.import_module(f"{package_name}.climate")
 
 
-_install_homeassistant_stubs()
-ZhongHongClimate = _load_climate_module().ZhongHongClimate
-HVACMode = sys.modules["homeassistant.components.climate"].HVACMode
-HomeAssistantError = sys.modules["homeassistant.exceptions"].HomeAssistantError
+if _homeassistant_installed():
+    from custom_components.zhonghong_b17_lan.climate import ZhongHongClimate
+    from homeassistant.components.climate import HVACMode
+    from homeassistant.exceptions import HomeAssistantError
+else:
+    _install_homeassistant_stubs()
+    ZhongHongClimate = _load_climate_module().ZhongHongClimate
+    HVACMode = sys.modules["homeassistant.components.climate"].HVACMode
+    HomeAssistantError = sys.modules["homeassistant.exceptions"].HomeAssistantError
 
 
 class _Device:
@@ -271,3 +287,52 @@ def test_indoor_still_accepts_cool() -> None:
     entity = _climate(hydro=False, device=device)
     asyncio.run(entity.async_set_hvac_mode(HVACMode.COOL))
     assert device.commands == [("set_operation_mode", "COOL")]
+
+
+def test_hydro_set_temperature_rejects_cool_before_any_command() -> None:
+    device = _Device(switch_status="ON", current_operation="HEAT")
+    entity = _climate(hydro=True, device=device)
+    with pytest.raises(HomeAssistantError, match=HYDRO_HVAC_MODE_ERROR):
+        asyncio.run(
+            entity.async_set_temperature(temperature=45, hvac_mode=HVACMode.COOL)
+        )
+    assert device.commands == []
+
+
+def test_hydro_rejects_cool_while_off_without_turning_on() -> None:
+    device = _Device(switch_status="OFF", current_operation="HEAT")
+    entity = _climate(hydro=True, device=device)
+    with pytest.raises(HomeAssistantError, match=HYDRO_HVAC_MODE_ERROR):
+        asyncio.run(entity.async_set_hvac_mode(HVACMode.COOL))
+    assert device.commands == []
+    assert device.is_on is False
+
+
+def test_hydro_turn_on_forces_heat_when_leftover_mode_is_not_heat() -> None:
+    device = _Device(switch_status="OFF", current_operation="COOL")
+    entity = _climate(hydro=True, device=device)
+    asyncio.run(entity.async_turn_on())
+    assert device.commands == [("turn_on",), ("set_operation_mode", "HEAT")]
+    device.commands.clear()
+    device.current_operation = "HEAT"
+    asyncio.run(entity.async_turn_on())
+    assert device.commands == [("turn_on",)]
+
+
+def test_live_switching_between_hydro_and_indoor_updates_hvac_modes() -> None:
+    runtime = _Runtime(hydro=False)
+    entity = ZhongHongClimate(runtime, _Device())
+    entity.hass = _Hass()
+    assert entity.hvac_modes == [
+        HVACMode.AUTO,
+        HVACMode.COOL,
+        HVACMode.HEAT,
+        HVACMode.DRY,
+        HVACMode.FAN_ONLY,
+        HVACMode.OFF,
+    ]
+    runtime._hydro = True
+    assert entity.hvac_modes == [HVACMode.HEAT, HVACMode.OFF]
+    runtime._hydro = False
+    assert entity.hvac_modes[0] == HVACMode.AUTO
+    assert HVACMode.COOL in entity.hvac_modes

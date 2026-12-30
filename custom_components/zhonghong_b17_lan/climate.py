@@ -219,26 +219,39 @@ class ZhongHongClimate(ZhongHongUnitEntity, ClimateEntity):
         sent = await self.hass.async_add_executor_job(func, *args)
         self._raise_if_command_failed(bool(sent))
 
-    async def async_turn_on(self) -> None:
-        await self._async_send_command(self._device.turn_on)
-
-    async def async_turn_off(self) -> None:
-        await self._async_send_command(self._device.turn_off)
-
-    async def async_set_temperature(self, **kwargs: Any) -> None:
-        temperature = kwargs.get(ATTR_TEMPERATURE)
-        if temperature is not None:
-            await self._async_send_command(self._device.set_temperature, temperature)
-        operation_mode = kwargs.get(ATTR_HVAC_MODE)
-        if operation_mode is not None:
-            await self.async_set_hvac_mode(operation_mode)
-
-    async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
+    def _raise_if_hydro_mode_unsupported(
+        self, hvac_mode: HVACMode | str | None
+    ) -> None:
+        if hvac_mode is None:
+            return
         if self.runtime.is_hydro_unit(self._device) and hvac_mode not in (
             HVACMode.HEAT,
             HVACMode.OFF,
         ):
             raise HomeAssistantError(HYDRO_HVAC_MODE_ERROR)
+
+    async def async_turn_on(self) -> None:
+        await self._async_send_command(self._device.turn_on)
+        if (
+            self.runtime.is_hydro_unit(self._device)
+            and self._device.current_operation != "HEAT"
+        ):
+            await self._async_send_command(self._device.set_operation_mode, "HEAT")
+
+    async def async_turn_off(self) -> None:
+        await self._async_send_command(self._device.turn_off)
+
+    async def async_set_temperature(self, **kwargs: Any) -> None:
+        operation_mode = kwargs.get(ATTR_HVAC_MODE)
+        self._raise_if_hydro_mode_unsupported(operation_mode)
+        temperature = kwargs.get(ATTR_TEMPERATURE)
+        if temperature is not None:
+            await self._async_send_command(self._device.set_temperature, temperature)
+        if operation_mode is not None:
+            await self.async_set_hvac_mode(operation_mode)
+
+    async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
+        self._raise_if_hydro_mode_unsupported(hvac_mode)
         if hvac_mode == HVACMode.OFF:
             if self._device.is_on:
                 await self.async_turn_off()

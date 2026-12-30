@@ -55,7 +55,7 @@ def test_hydro_temperature_range_defaults_and_indoor_unchanged() -> None:
     assert temperature_range("hydro", 18, 50) == (18.0, 50.0)
 
 
-def test_batch_cool_skips_hydro_unless_explicitly_selected() -> None:
+def test_batch_cool_always_skips_hydro_even_when_explicitly_selected() -> None:
     assert (
         should_skip_hydro_batch_cool(
             is_hydro=True, explicitly_selected=False, skip_hydro=True
@@ -66,7 +66,13 @@ def test_batch_cool_skips_hydro_unless_explicitly_selected() -> None:
         should_skip_hydro_batch_cool(
             is_hydro=True, explicitly_selected=True, skip_hydro=True
         )
-        is False
+        is True
+    )
+    assert (
+        should_skip_hydro_batch_cool(
+            is_hydro=True, explicitly_selected=True, skip_hydro=False
+        )
+        is True
     )
     assert (
         should_skip_hydro_batch_cool(
@@ -127,7 +133,7 @@ def test_filter_batch_targets_logic() -> None:
         kind, _ = resolve_unit_kind("auto", device.target_temperature)
         if should_skip_hydro_batch_cool(
             is_hydro=kind == "hydro",
-            explicitly_selected=False,
+            explicitly_selected=True,
         ):
             continue
         kept.append(device)

@@ -2,14 +2,32 @@
 
 ## [2.1.3] - 2026-12-30
 
-### Changed
+### 中文
 
-- Floor-heating hydro / water modules now advertise only `heat` and `off`. Cool, auto, dry, and fan-only are no longer offered on those climate entities.
-- A hydro module that is on always reports `heat`, so the climate state matches the advertised `[heat, off]` modes.
-- Setting cool, auto, dry, or fan-only on a hydro module raises `水模块仅支持制热和关闭` and does not send a gateway command.
+#### 变更
+
+- 地暖水模块的 climate 实体只提供 `heat`（制热）和 `off`（关闭）。制冷、自动、除湿、送风不再出现在水模块上。
+- 水模块开机时始终报告 `heat`，与对外公布的 `[heat, off]` 模式一致。开机时若残留非制热模式，会补发制热指令。
+- 通过 climate 实体将水模块设为制冷、自动、除湿或送风时，立即报错 `水模块仅支持制热和关闭`，且不会向网关发送任何指令。`set_temperature` 若同时带有非法模式，会在写温度之前拒绝。
+- 管理面板和 WebSocket `batch_control` 同样限制水模块：单机非法模式会被拒绝；批量制冷始终跳过水模块（即使已勾选），并在 `skipped_hydro` 中返回被跳过的地址。水模块的风速指令会被忽略或拒绝。
+- VRF 空调内机仍保留 `[auto, cool, heat, dry, fan_only, off]`。
+
+#### 兼容性
+
+- 实体 unique ID 与设备标识符保持不变。
+- 面板 JS 缓存刷新参数跟随 `?v=2.1.3`。
+
+### English
+
+#### Changed
+
+- Floor-heating hydro / water modules now advertise only `heat` and `off` on the climate entity. Cool, auto, dry, and fan-only are no longer offered on those units.
+- A hydro module that is on always reports `heat`, matching the advertised `[heat, off]` modes. Turning a hydro module on also forces `HEAT` when a leftover non-heat mode is still stored.
+- Setting cool, auto, dry, or fan-only on a hydro climate entity raises `水模块仅支持制热和关闭` and sends no gateway command. `set_temperature` rejects an illegal mode before writing the setpoint.
+- The management panel and WebSocket `batch_control` enforce the same rule: a single hydro unit rejects unsupported modes; batch cool always skips hydro modules, even when they are selected, and returns those addresses in `skipped_hydro`. Fan-mode commands for hydro units are ignored or rejected.
 - VRF indoor units keep `[auto, cool, heat, dry, fan_only, off]`.
 
-### Compatibility
+#### Compatibility
 
 - Entity unique IDs and device identifiers are unchanged.
 - Panel JS cache-busting URL now follows `?v=2.1.3`.

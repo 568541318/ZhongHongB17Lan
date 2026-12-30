@@ -60,3 +60,8 @@ def test_panel_keeps_websocket_controls_and_refresh_guards() -> None:
     assert "unit.is_hydro || !unit.is_on" in source
     assert "button.room-name" in source
     assert 'aria-label="打开 ${roomName} 控制页"' in source
+    assert "水模块仅支持制热和关闭" in source
+    assert "批量制冷始终跳过地暖水模块" in source
+    assert "skip_hydro: true" in source
+    assert "确认继续" not in source
+    assert "若要包含水模块" not in source

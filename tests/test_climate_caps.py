@@ -11,6 +11,7 @@ from climate_caps import (
     climate_hvac_mode_names,
     climate_icon,
     climate_supports_fan,
+    hydro_requested_mode_allowed,
 )
 
 ROOT = Path(__file__).resolve().parents[1] / "custom_components" / "zhonghong_b17_lan"
@@ -44,6 +45,13 @@ def test_icon_and_fan_support_follow_unit_type() -> None:
     assert "AUTO" not in hydro_modes
     assert HYDRO_FAN_MODE_ERROR == "水模块不支持风速控制"
     assert HYDRO_HVAC_MODE_ERROR == "水模块仅支持制热和关闭"
+    assert hydro_requested_mode_allowed(None) is True
+    assert hydro_requested_mode_allowed("heat") is True
+    assert hydro_requested_mode_allowed("OFF") is True
+    assert hydro_requested_mode_allowed("cool") is False
+    assert hydro_requested_mode_allowed("auto") is False
+    assert hydro_requested_mode_allowed("dry") is False
+    assert hydro_requested_mode_allowed("fan_only") is False
 
 
 def test_climate_platform_wires_dynamic_icon_features_and_object_id() -> None:

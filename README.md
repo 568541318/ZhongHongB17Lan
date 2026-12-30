@@ -9,11 +9,23 @@ Home Assistant custom integration for **Toshiba VRF central air conditioning** c
 
 v2.1.3 is a HACS-compatible upgrade from v2.1.2, v2.1.1, v2.1.0, and v2.0.0. Entity unique IDs and device identifiers stay the same. Floor-heating hydro modules now expose only heat and off.
 
+## 概述 / Overview
+
+ZhongHong B17 LAN 是通过中弘 B17 局域网网关控制东芝 VRF 中央空调的 Home Assistant 自定义集成。v2.1.3 起，地暖水模块只支持制热和关闭；空调内机仍支持自动、制冷、制热、除湿、送风和关闭。
+
+This integration controls Toshiba VRF equipment through a ZhongHong B17 LAN gateway. Starting with v2.1.3, floor-heating hydro modules support only heat and off. VRF indoor units still support auto, cool, heat, dry, fan-only, and off.
+
+## v2.1.3 地暖水模块 / Floor-heating hydro modules
+
+- 中文：水模块 climate 实体只公布制热和关闭。开机时报告制热；若开机前残留制冷等模式，打开电源时会改回制热。通过 Home Assistant 服务、管理面板或 WebSocket 将水模块设为制冷、自动、除湿或送风都会被拒绝或跳过，且不会误发网关指令。批量制冷始终跳过水模块，即使已经勾选。
+- English: Hydro climate entities advertise only heat and off. An on hydro module reports heat, and turning it on restores heat if a leftover non-heat mode is stored. Home Assistant services, the management panel, and WebSocket `batch_control` reject or skip cool / auto / dry / fan-only for hydro units. Batch cool always skips hydro modules, even when they are selected.
+
 ## Features
 
 - Local TCP push on port `9999`, plus optional fallback polling
 - Automatic indoor-unit discovery
-- Climate control: power, mode, target temperature, fan speed
+- Climate control: power, target temperature, and fan speed on VRF indoor units; hydro / floor-heating modules support only heat, off, and target temperature
+- 气候控制：空调内机支持电源、模式、设定温度和风速；地暖水模块仅支持制热、关闭和设定温度
 - Fault monitoring from status Byte.11 (`error_code`), never treating unread values as normal
 - Built-in Toshiba fault knowledge base split by hydro / VRF / central control
 - Optional one-shot `0x50 0x04` ASCII fault query from the management panel
@@ -54,7 +66,9 @@ Restart Home Assistant, then add the integration from the UI.
 
 ## Upgrade from v2.0.0 / v2.1.0 / v2.1.1 / v2.1.2
 
-HACS can update v2.0.0, v2.1.0, v2.1.1, or v2.1.2 to v2.1.3 in place. Restart Home Assistant after the update. Existing unique IDs and device identifiers keep working. On startup, entity IDs whose object ID still starts with `kong_diao_` are renamed to `kongtiao_` when that target is free. User-renamed entity IDs are left unchanged. Update dashboards and automations that hard-code `climate.kong_diao_*`, `sensor.kong_diao_*`, or `binary_sensor.kong_diao_*`. Hydro / floor-heating climate entities now offer only heat and off. New options use defaults: unit type `auto`, hydro range `20–55°C`, and periodic `0x50 0x04` polling remains off.
+HACS can update v2.0.0, v2.1.0, v2.1.1, or v2.1.2 to v2.1.3 in place. Restart Home Assistant after the update. Existing unique IDs and device identifiers keep working. On startup, entity IDs whose object ID still starts with `kong_diao_` are renamed to `kongtiao_` when that target is free. User-renamed entity IDs are left unchanged. Update dashboards and automations that hard-code `climate.kong_diao_*`, `sensor.kong_diao_*`, or `binary_sensor.kong_diao_*`. Hydro / floor-heating climate entities now offer only heat and off, and batch cool always skips those modules. New options use defaults: unit type `auto`, hydro range `20–55°C`, and periodic `0x50 0x04` polling remains off.
+
+HACS 可将 v2.0.0 / v2.1.0 / v2.1.1 / v2.1.2 直接升级到 v2.1.3。升级后请重启 Home Assistant。原有 unique ID 和设备标识符保持不变。地暖水模块现在只提供制热和关闭，批量制冷会始终跳过水模块。
 
 ## v1.0.0 YAML → v2.0.0 UI migration
 
@@ -105,6 +119,7 @@ The flow connects to the gateway and discovers indoor units before creating the 
 For each indoor unit:
 
 - `climate` — control and state, with `error_code`, `error_code_hex`, `has_fault`, `fault_description`, `fault_meaning`, `fault_cause`, `fault_action`, `fault_fix`, and `unit_type`. New entities use `climate.kongtiao_01_01`. Hydro / floor-heating modules advertise only heat and off, hide fan mode, and use `mdi:heating-coil`. VRF indoor units keep auto, cool, heat, dry, fan-only, and off.
+- 中文：地暖水模块 climate 实体只提供制热和关闭，不提供风速；空调内机仍提供自动、制冷、制热、除湿、送风和关闭。
 - `binary_sensor` (`problem`) — fault present (`binary_sensor.kongtiao_01_01_fault`)
 - `sensor` — raw fault code and mapped description (`diagnostic`), for example `sensor.kongtiao_01_01_fault_code`
 
@@ -140,7 +155,8 @@ The panel provides:
 - KPI strip for running, faulted, and hydro units
 - Hydro / floor-heating badges, semantic run-state pills, hidden fan speed for hydro modules, and a **配置设备类型** mode for the per-unit type switch
 - Separated daily HVAC actions and diagnostic actions, plus a selection batch bar
-- Batch on/off and batch cool 25°C; batch cool skips hydro units unless they are explicitly selected
+- Batch on/off and batch cool 25°C; batch cool always skips hydro / floor-heating modules, even when they are selected
+- 批量开关与批量制冷 25°C；批量制冷始终跳过地暖水模块（仅支持制热和关闭），即使已经勾选
 - Fault pills with ASCII codes, mapped descriptions, and `0xFF` communication loss
 - Clickable fault drawer with meaning, causes, self-check steps, and repair boundary
 - Searchable Toshiba fault catalog filtered by 地暖水模块 / VRF 多联机 / 中央控制
