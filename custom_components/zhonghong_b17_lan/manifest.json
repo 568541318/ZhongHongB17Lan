@@ -10,5 +10,5 @@
   "issue_tracker": "https://github.com/568541318/ZhongHongB17Lan/issues",
   "loggers": ["custom_components.zhonghong_b17_lan.zhong_hong_b17_hvac"],
   "requirements": [],
-  "version": "2.1.1"
+  "version": "2.1.2"
 }

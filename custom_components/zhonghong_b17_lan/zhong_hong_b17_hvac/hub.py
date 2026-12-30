@@ -202,7 +202,7 @@ class ZhongHongGateway:
             self.reconnect_count += 1
             self._needs_resync = True
             self._record_event(
-                "reconnect",
+                "reconnected",
                 f"socket connected to {self.ip_addr}:{self.port}",
                 reconnect_count=self.reconnect_count,
             )

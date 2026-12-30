@@ -1,4 +1,4 @@
-"""Panel frontend keeps the Scheme C control surface after the 2.1.1 redesign."""
+"""Panel frontend keeps the Scheme C control surface after the 2.1.2 updates."""
 
 from __future__ import annotations
 
@@ -48,3 +48,14 @@ def test_panel_keeps_websocket_controls_and_refresh_guards() -> None:
     assert "_units()" in source
     assert "_modeText" not in source
     assert 'this._drawerKey = ""' in source
+    assert "hass-more-info" in source
+    assert "composed: true" in source
+    assert "点击打开设备控制页" in source
+    assert 'data-act="more_info"' in source
+    assert "unit.entity_id" in source
+    assert 'reconnected: "已重连"' in source
+    assert 'connected: "在线"' in source
+    assert 'reconnect: "重连中"' in source
+    assert 'event.kind === "reconnected"' in source
+    assert "unit.is_hydro || !unit.is_on" in source
+    assert "button.room-name" in source

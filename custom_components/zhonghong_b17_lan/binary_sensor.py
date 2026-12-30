@@ -13,6 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, SIGNAL_UNITS_CHANGED
 from .entity import ZhongHongGatewayEntity, ZhongHongUnitEntity
+from .entity_ids import suggested_entity_id
 from .runtime import ZhongHongRuntime
 
 
@@ -70,6 +71,9 @@ class ZhongHongUnitFaultBinarySensor(ZhongHongUnitEntity, BinarySensorEntity):
         super().__init__(runtime, device)
         self._attr_unique_id = (
             f"{runtime.entry.entry_id}_fault_{device.addr_out}_{device.addr_in}"
+        )
+        self.entity_id = suggested_entity_id(
+            "binary_sensor", device.addr_out, device.addr_in, "fault"
         )
 
     @property

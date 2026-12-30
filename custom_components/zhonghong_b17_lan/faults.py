@@ -37,6 +37,14 @@ except ImportError:  # pragma: no cover - standalone test imports
 UNREAD_LABEL = None
 NORMAL_LABEL = "正常"
 UNKNOWN_FAULT_LABEL = "未知故障"
+UNMAPPED_FAULT_HINT = "请核对线控器"
+
+
+def unmapped_fault_label(error_code: int) -> str:
+    """Return the default label for an unmapped non-zero single-byte code."""
+    hex_code = format_error_code_hex(error_code)
+    return f"设备故障 ({hex_code}) · {UNMAPPED_FAULT_HINT}"
+
 
 # Built-in labels are intentionally conservative. Toshiba OEM meanings vary by
 # indoor/outdoor model, so users should confirm codes on the unit display and
@@ -230,8 +238,9 @@ def resolve_fault_details(
                     f"{UNKNOWN_FAULT_LABEL} {hex_code} ({ascii_letter})"
                 )
             else:
-                details["fault_description"] = f"{UNKNOWN_FAULT_LABEL} {hex_code}"
-                details["fault_meaning"] = f"{UNKNOWN_FAULT_LABEL} {hex_code}"
+                label = unmapped_fault_label(code)
+                details["fault_description"] = label
+                details["fault_meaning"] = label
                 return details
     elif ascii_letter:
         details["fault_description"] = ascii_letter

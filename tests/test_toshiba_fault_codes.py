@@ -61,7 +61,7 @@ def test_ff_is_gateway_comm_loss() -> None:
 
 def test_unknown_code_stays_unknown_and_does_not_guess_letter() -> None:
     details = resolve_fault_details(0x1A, family="hydro")
-    assert details["fault_description"] == "未知故障 0x1A"
+    assert details["fault_description"] == "设备故障 (0x1A) · 请核对线控器"
     assert details["fault_code_ascii"] is None
     assert lookup_fault("ZZ9", "hydro") is None
     assert lookup_fault("A01", "vrf") is None

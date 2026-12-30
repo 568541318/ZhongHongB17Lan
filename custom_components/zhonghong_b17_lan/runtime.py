@@ -459,6 +459,7 @@ class ZhongHongRuntime:
             "area_id": identity["area_id"],
             "area_name": identity["area_name"],
             "device_id": identity["device_id"],
+            "entity_id": identity.get("entity_id"),
             "is_on": device.is_on if device.switch_status is not None else None,
             "switch_status": device.switch_status,
             "mode": device.current_operation,

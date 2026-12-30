@@ -8,6 +8,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 
 from .const import (
     CONF_ENABLE_PANEL,
@@ -18,11 +19,19 @@ from .const import (
     PLATFORMS,
     options_require_reload,
 )
+from .entity_ids import migrate_kong_diao_entity_ids
 from .panel import async_register_panel, async_unregister_panel
 from .runtime import ZhongHongRuntime
 from .websocket_api import async_register_websocket_api
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def async_migrate_entry_entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Rename existing kong_diao_* entity IDs for this config entry."""
+    entity_reg = er.async_get(hass)
+    entries = er.async_entries_for_config_entry(entity_reg, entry.entry_id)
+    migrate_kong_diao_entity_ids(entity_reg, entries, logger=_LOGGER)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -52,6 +61,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     runtime.async_start_registry_listeners()
     entry.async_on_unload(runtime.async_stop_registry_listeners)
     async_register_websocket_api(hass)
+    async_migrate_entry_entity_ids(hass, entry)
 
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

@@ -21,6 +21,7 @@ const EVENT_LABELS = {
   fault: "故障",
   recover: "恢复",
   reconnect: "重连中",
+  reconnected: "已重连",
   reconnect_failed: "重连失败",
   disconnect: "断开",
   connected: "在线",
@@ -735,6 +736,17 @@ class ZhonghongVrfPanel extends HTMLElement {
       .col-room { min-width: 120px; }
       .col-status, .col-temps, .col-fan, .col-fault, .col-ops { white-space: nowrap; }
       .room-name { display: block; font-weight: 700; }
+      button.room-name {
+        display: block; width: 100%; max-width: 100%;
+        margin: 0; padding: 0; border: 0; border-radius: 0;
+        background: transparent; color: inherit; font: inherit; font-weight: 700;
+        text-align: left; min-height: 0; line-height: 1.3;
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        cursor: pointer;
+      }
+      button.room-name:hover {
+        color: var(--zh-primary); text-decoration: underline; border-color: transparent;
+      }
       .room-meta {
         display: block; margin-top: 2px; font-size: 12px; color: var(--zh-muted);
         font-variant-numeric: tabular-nums;
@@ -941,6 +953,7 @@ class ZhonghongVrfPanel extends HTMLElement {
         .map-row { flex-wrap: wrap; }
         .map-row #map-label { flex: 1 1 140px; }
         button, .chip { min-height: 40px; }
+        button.room-name { min-height: 0; white-space: normal; }
       }
     `;
   }
@@ -1091,7 +1104,7 @@ class ZhonghongVrfPanel extends HTMLElement {
                     .map(
                       (event) => `
                     <div class="event">
-                      <span class="dot ${event.kind === "fault" ? "off" : event.kind === "recover" || event.kind === "connected" ? "on" : ""}"></span>
+                      <span class="dot ${event.kind === "fault" ? "off" : event.kind === "recover" || event.kind === "connected" || event.kind === "reconnected" ? "on" : ""}"></span>
                       <div>
                         <div class="muted num">${this._formatTime(event.ts)}</div>
                         <div>${escapeHtml(event.message)}</div>
@@ -1127,6 +1140,9 @@ class ZhonghongVrfPanel extends HTMLElement {
 
     this.shadowRoot.querySelectorAll("button[data-act], input[data-act]").forEach((el) => {
       el.addEventListener("click", (ev) => this._onAction(ev));
+    });
+    this.shadowRoot.querySelectorAll("td.col-room").forEach((el) => {
+      el.addEventListener("click", (ev) => this._onRoomCellClick(ev));
     });
     this.shadowRoot.querySelectorAll("input.unit-select").forEach((el) => {
       el.addEventListener("change", (ev) => {
@@ -1195,17 +1211,23 @@ class ZhonghongVrfPanel extends HTMLElement {
     const fault = unit.has_fault || asciiFaultActive(unit.ascii_fault);
     const status = this._statusMeta(unit);
     const fan = FAN_LABELS[unit.fan_mode] || unit.fan_mode || "--";
+    const fanText = unit.is_hydro || !unit.is_on ? "--" : fan;
     const pill = this._faultPill(unit);
     const target =
       unit.target_temperature == null ? "--" : `${unit.target_temperature}°C`;
     const roomTemp =
       unit.current_temperature == null ? "室温 --" : `室温 ${unit.current_temperature}°C`;
     const meta = [unit.area_name, unit.address].filter(Boolean).join(" · ");
+    const entityId = String(unit.entity_id || "").trim();
+    const roomName = escapeHtml(this._displayName(unit));
+    const roomNameHtml = entityId
+      ? `<button type="button" class="room-name" data-act="more_info" data-entity-id="${escapeHtml(entityId)}" title="点击打开设备控制页">${roomName}</button>`
+      : `<span class="room-name">${roomName}</span>`;
     return `
       <tr class="${fault ? "fault-row" : unit.is_on ? "running" : ""}">
         <td class="col-check"><label class="check-hit"><input class="unit-select" type="checkbox" data-key="${escapeHtml(key)}" ${this._selected.has(key) ? "checked" : ""}></label></td>
         <td class="col-room">
-          <span class="room-name">${escapeHtml(this._displayName(unit))}</span>
+          ${roomNameHtml}
           <span class="room-meta">${escapeHtml(meta)}</span>
           ${unit.is_hydro ? `<span class="badge">水模块/地暖</span>` : ""}
         </td>
@@ -1215,7 +1237,7 @@ class ZhonghongVrfPanel extends HTMLElement {
         <td class="col-temps" data-label="设定/室温">
           <div class="temps"><span class="target">${escapeHtml(target)}</span><span class="room">${escapeHtml(roomTemp)}</span></div>
         </td>
-        <td class="col-fan num" data-label="风速">${unit.is_on ? escapeHtml(fan) : "--"}</td>
+        <td class="col-fan num" data-label="风速">${escapeHtml(fanText)}</td>
         <td class="col-fault" data-label="故障状态">
           <button class="fault-pill ${pill.cls}" data-act="open_fault" data-key="${escapeHtml(key)}" title="${escapeHtml(pill.title)}">${escapeHtml(pill.label)}</button>
         </td>
@@ -1264,8 +1286,35 @@ class ZhonghongVrfPanel extends HTMLElement {
     );
   }
 
+  _openMoreInfo(entityId) {
+    const id = String(entityId || "").trim();
+    if (!id) {
+      return;
+    }
+    this.dispatchEvent(
+      new CustomEvent("hass-more-info", {
+        bubbles: true,
+        composed: true,
+        detail: { entityId: id },
+      })
+    );
+  }
+
+  _onRoomCellClick(ev) {
+    if (ev.target.closest("button, input, select, a, label")) {
+      return;
+    }
+    const button = ev.currentTarget.querySelector("button[data-act='more_info']");
+    this._openMoreInfo(button?.dataset?.entityId);
+  }
+
   async _onAction(ev) {
     const act = ev.currentTarget.dataset.act;
+    if (act === "more_info") {
+      ev.stopPropagation();
+      this._openMoreInfo(ev.currentTarget.dataset.entityId);
+      return;
+    }
     if (act === "select_all") {
       this._toggleAll(ev.currentTarget.checked);
       return;

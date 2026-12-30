@@ -2,6 +2,8 @@
 # Import via Settings -> Dashboards -> Add dashboard -> Edit in YAML, or paste into a
 # Sections view. Replace climate / sensor / button entity IDs with the IDs created
 # by the integration (Settings -> Devices & services -> ZhongHong B17 LAN).
+# New installs use climate.kongtiao_01_01. After upgrading from v2.1.1, existing
+# climate.kong_diao_01_01_indoor_unit IDs migrate to climate.kongtiao_01_01_indoor_unit.
 #
 # Fault banner uses a template binary sensor or the per-unit problem sensors.
 # Example condition: any indoor unit fault binary_sensor is on.
@@ -22,7 +24,7 @@ views:
           - type: conditional
             conditions:
               - condition: state
-                entity: binary_sensor.kong_diao_01_02_fault
+                entity: binary_sensor.kongtiao_01_02_fault
                 state: "on"
             card:
               type: markdown
@@ -32,7 +34,7 @@ views:
                 请打开设备诊断，核对原始故障码（Byte.11），并以东芝室内机/室外机显示为准。
               text_only: false
           - type: tile
-            entity: binary_sensor.kong_diao_01_02_fault
+            entity: binary_sensor.kongtiao_01_02_fault
             name: 主卧故障
             icon: mdi:alert
             color: red
@@ -75,28 +77,28 @@ views:
             heading: 东芝中央空调总览
             heading_style: title
           - type: tile
-            entity: climate.kong_diao_01_01_indoor_unit
+            entity: climate.kongtiao_01_01
             name: 客厅空调
             icon: mdi:sofa
             features:
               - type: climate-hvac-modes
               - type: target-temperature
           - type: tile
-            entity: climate.kong_diao_01_02_indoor_unit
+            entity: climate.kongtiao_01_02
             name: 主卧空调
             icon: mdi:bed
             features:
               - type: climate-hvac-modes
               - type: target-temperature
           - type: tile
-            entity: climate.kong_diao_01_03_indoor_unit
+            entity: climate.kongtiao_01_03
             name: 书房空调
             icon: mdi:desk
             features:
               - type: climate-hvac-modes
               - type: target-temperature
           - type: tile
-            entity: climate.kong_diao_01_04_indoor_unit
+            entity: climate.kongtiao_01_04
             name: 次卧空调
             icon: mdi:fan
             features:
@@ -113,23 +115,23 @@ views:
             hours_to_show: 24
             target:
               entity_id:
-                - binary_sensor.kong_diao_01_01_fault
-                - binary_sensor.kong_diao_01_02_fault
-                - binary_sensor.kong_diao_01_03_fault
-                - binary_sensor.kong_diao_01_04_fault
+                - binary_sensor.kongtiao_01_01_fault
+                - binary_sensor.kongtiao_01_02_fault
+                - binary_sensor.kongtiao_01_03_fault
+                - binary_sensor.kongtiao_01_04_fault
                 - binary_sensor.zhong_hong_b17_wang_guan_gateway_connectivity
           - type: entities
             title: 诊断故障码
             entities:
-              - entity: sensor.kong_diao_01_01_fault_code
+              - entity: sensor.kongtiao_01_01_fault_code
                 name: 客厅故障码
-              - entity: sensor.kong_diao_01_01_fault_description
+              - entity: sensor.kongtiao_01_01_fault_description
                 name: 客厅故障说明
-              - entity: sensor.kong_diao_01_02_fault_code
+              - entity: sensor.kongtiao_01_02_fault_code
                 name: 主卧故障码
-              - entity: sensor.kong_diao_01_02_fault_description
+              - entity: sensor.kongtiao_01_02_fault_description
                 name: 主卧故障说明
-              - entity: sensor.kong_diao_01_03_fault_code
+              - entity: sensor.kongtiao_01_03_fault_code
                 name: 书房故障码
-              - entity: sensor.kong_diao_01_04_fault_code
+              - entity: sensor.kongtiao_01_04_fault_code
                 name: 次卧故障码
